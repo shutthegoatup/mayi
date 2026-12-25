@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shutthegoatup.com/mayi/0.1/facts.schema.json",
+  "title": "mayi 0.1 facts",
+  "description": "What is known about a tenant and a person now.",
+  "type": "object",
+  "properties": {
+    "flags": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/$defs/key"},
+      "additionalProperties": {"$ref": "#/$defs/evaluation"}
+    },
+    "standing": {"$ref": "#/$defs/standing"},
+    "entitlements": {
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/key"},
+      "uniqueItems": true
+    },
+    "limits": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/$defs/key"},
+      "additionalProperties": {"$ref": "#/$defs/usage"}
+    },
+    "configured": {
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/key"},
+      "uniqueItems": true
+    },
+    "permissions": {
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/key"},
+      "uniqueItems": true
+    },
+    "resolves": {
+      "type": "array",
+      "items": {"$ref": "common.schema.json#/$defs/reason"},
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "evaluation": {
+      "description": "A flag evaluation, as the OpenFeature Remote Evaluation Protocol returns one. Only value is read; it is on only when it is the boolean true.",
+      "type": "object",
+      "properties": {
+        "key": {"type": "string"},
+        "value": true,
+        "variant": {"type": "string"},
+        "reason": {"type": "string"},
+        "errorCode": {"type": "string"},
+        "errorDetails": {"type": "string"},
+        "metadata": {"type": "object"}
+      }
+    },
+    "standing": {
+      "description": "What the tenant's billing blocks now, with waivers already applied.",
+      "type": "object",
+      "required": ["stage"],
+      "properties": {
+        "stage": {"type": "string", "minLength": 1},
+        "blocks": {
+          "type": "array",
+          "items": {"$ref": "common.schema.json#/$defs/block"},
+          "uniqueItems": true
+        },
+        "next": {
+          "description": "When the next stage starts without anything being paid.",
+          "$ref": "common.schema.json#/$defs/time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "limit": {"$ref": "common.schema.json#/$defs/count"},
+        "used": {"$ref": "common.schema.json#/$defs/count"},
+        "unlimited": {"type": "boolean"},
+        "resets_at": {"$ref": "common.schema.json#/$defs/time"}
+      },
+      "anyOf": [
+        {"required": ["limit"]},
+        {"required": ["unlimited"], "properties": {"unlimited": {"const": true}}}
+      ],
+      "additionalProperties": false
+    }
+  }
+}
+

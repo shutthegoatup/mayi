@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shutthegoatup.com/mayi/0.1/check.schema.json",
+  "title": "mayi 0.1 check",
+  "description": "What a check requires. A producer rejects a member it does not know: ignoring a requirement would allow what it should refuse.",
+  "type": "object",
+  "properties": {
+    "name": {"$ref": "common.schema.json#/$defs/key"},
+    "flag": {"$ref": "common.schema.json#/$defs/key"},
+    "access": {"$ref": "common.schema.json#/$defs/access"},
+    "feature": {"$ref": "common.schema.json#/$defs/key"},
+    "limit": {"$ref": "common.schema.json#/$defs/key"},
+    "requested": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "setup": {"$ref": "common.schema.json#/$defs/key"},
+    "permission": {"$ref": "common.schema.json#/$defs/key"}
+  },
+  "dependentRequired": {"requested": ["limit"]},
+  "additionalProperties": false
+}
+
