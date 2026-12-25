@@ -40,7 +40,7 @@
       "status": 400
     },
     {
-      "name": "a semantic the decision point does not support",
+      "name": "a semantic other than execute_all",
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluations",
       "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "deny_on_first_deny"}},

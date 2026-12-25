@@ -169,10 +169,16 @@ evaluation.
 4.2. It MUST work out which tenant a resource belongs to. Nothing in the request selects
 the tenant.
 
-4.3. It MUST answer only actions in its catalogue, each on the type of resource the action
+4.3. It MUST decide from what the server knows. `properties` and `context` in a request
+MUST NOT change a decision: a client could send whatever earns a yes.
+
+4.4. It MUST answer only actions in its catalogue, each on the type of resource the action
 declares. Anything else has no answer (2.6).
 
-4.4. Decisions sent to a client are advice on what to show. The server MUST decide again
+4.5. It MUST answer 400 to any semantic but `execute_all` (1.2). The others stop early,
+and a reader that is sent fewer answers than it asked for has none (6.3).
+
+4.6. Decisions sent to a client are advice on what to show. The server MUST decide again
 on every request it serves.
 
 ## 5. Deciding
