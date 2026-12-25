@@ -7,8 +7,8 @@ one coarse reason an app can switch on: the person's role, the tenant's billing 
 its plan, or a quota. The app uses the reason to choose what to show: nothing, a payment
 notice, an upsell, or a limit message. mayi decides; the app sells.
 
-mayi is a profile of the [OpenID AuthZEN Authorization API 1.0][authzen]. Requests and
-decisions are AuthZEN's, unchanged. mayi adds:
+mayi is a profile of the [OpenID AuthZEN Authorization API 1.0][authzen]. It uses
+AuthZEN's requests and decisions as they are, and adds:
 
 - four values of `context.reason` and three fact objects (section 2);
 - four [RFC 9457] problem types for a refused request (section 3);
@@ -35,24 +35,35 @@ report it.
 - **Tenant**: the account whose plan, limits and billing apply to a resource, such as an
   organisation or a studio.
 - **Check**: one action on one resource by one person.
+- **Catalogue**: the actions an app declares, with the features and limits they name
+  (5.1).
 - **Decision point**: what answers checks. AuthZEN's PDP.
+- **Producer**: what makes a decision or writes a problem: a decision point, or an API
+  refusing a request.
 - **Reader**: a client that interprets a decision or a problem.
+- **Name**: a string that is not empty.
+- **Count**: an integer from 0 to 2^53 − 1, JMAP's `UnsignedInt` ([RFC 8620] §1.3). A
+  producer writes it without a fraction or an exponent. A reader goes by its value: `5.0`
+  is the count 5.
 
 ## 1. Asking
 
 1.1. One check is an AuthZEN Access Evaluation request ([§6][authzen]): `subject`,
-`action` and `resource`.
+`action` and `resource`, all three required.
 
-1.2. Several checks are one AuthZEN Access Evaluations request ([§7][authzen]). A decision
-point MUST support the `execute_all` semantic and MUST answer in the order asked. It MUST
-answer 400 to a semantic it does not support, and MUST NOT fall back to another.
+1.2. Several checks are one AuthZEN Access Evaluations request ([§7][authzen]) with the
+`execute_all` semantic, which is AuthZEN's default: every check is answered, in the order
+asked. A client MUST NOT ask for another in `options.evaluations_semantic`, because a
+reader that is sent fewer answers than it asked for has none (6.3). A decision point MUST
+support `execute_all`. It MUST answer 400 to a semantic it does not support and MUST NOT
+fall back to another, as [AuthZEN's certification scenario][authzen-cert] has it.
 
 1.3. A decision point MUST accept 100 evaluations in one request and MAY answer 400 to
 more. A client MUST NOT send more than 100 in one request.
 
-1.4. Everything else is as AuthZEN says. In particular a decision point returns the
-`X-Request-ID` it was sent (§10.1.3), and both sides ignore members they do not know
-(§10.1.1).
+1.4. Everything else is as AuthZEN says. In particular a request without a required
+member is answered 400 (§10.1.1), a decision point returns the `X-Request-ID` it was sent
+(§10.1.3), and both sides ignore members they do not know (§10.1.1).
 
 ```http
 POST /access/v1/evaluations
@@ -74,10 +85,10 @@ POST /access/v1/evaluations
 Schema: [`decision.schema.json`](schema/decision.schema.json).
 
 2.1. An answer is an AuthZEN Decision (§5.5). `{"decision": true}` allows. An allowed
-decision MUST NOT carry `reason`.
+decision MUST NOT carry `reason`, `error` or facts.
 
 2.2. A refusal is `decision: false` with `context.reason`: the first of these that fails,
-in this order.
+in this order. It MUST NOT carry `error`.
 
 | Order | `reason` | Fails when | Facts |
 | --- | --- | --- | --- |
@@ -91,25 +102,28 @@ act. Someone who may not invite members is told `rbac`, and learns nothing about
 billing.
 
 2.3. A refusal for `standing`, `entitlement` or `quota` MUST carry the member of that name
-with the facts in the table, and MUST NOT carry the facts of another reason.
+with exactly the facts in the table, and MUST NOT carry the facts of another reason. A
+refusal for `rbac` MUST NOT carry facts.
 
 - `standing.stage` is the name of the stage the tenant's billing is in, from the app's
   own policy, such as `read_only`.
-- `entitlement.feature` and `quota.name` are names from the app's catalogue.
-- `quota.used` and `quota.hardLimit` are integers from 0 to 2^53 − 1, named as in
-  [RFC 9425].
+- `entitlement.feature` is the name of the feature, and `quota.name` the name of the
+  limit, as the catalogue has them.
+- `quota.used` and `quota.hardLimit` are counts, named as in [RFC 9425].
 
 2.4. A decision carries facts only. A producer MUST NOT add a price, a plan to move to, a
-URL or message copy. The app turns the reason into a page in its own words.
+URL or message copy, in a fact object or beside it. The app turns the reason into a page
+in its own words.
 
 2.5. A decision point MUST NOT reveal whether a resource exists. One it cannot find is
 answered `rbac`.
 
 2.6. **No answer.** When a decision point cannot answer a check, it MUST answer that check
-`decision: false` with a `context.error` object and no `reason`, as AuthZEN does for an
-evaluation that failed (§7.2.1). That covers an action it does not know, an action asked
-on a type of resource it is not declared for, and an input it could not read. mayi defines
-no members of `error`. No answer for one check MUST NOT fail the others in the request.
+`decision: false` with a `context.error` object and no `reason` or facts, as AuthZEN's
+example of an evaluation that failed does (§7.2.1). Section 5 says when: an action that is
+not in the catalogue, an action asked on another type of resource than it declares, a
+missing input, and a block the producer does not know. mayi defines no members of `error`.
+No answer for one check MUST NOT fail the others in the request.
 
 ```json
 { "decision": false, "context": { "reason": "rbac" } }
@@ -122,8 +136,8 @@ no members of `error`. No answer for one check MUST NOT fail the others in the r
 Schema: [`problem.schema.json`](schema/problem.schema.json).
 
 3.1. An API that refuses a request because a check was refused answers with an [RFC 9457]
-problem. Its `type` names the reason, and its extension members are the reason's facts,
-exactly as in the decision.
+problem. It MUST carry `type`, `title` and `status`. Its `type` names the reason, and its
+extension members are the reason's facts, exactly as in the decision.
 
 | `type` | `title` | Extension member |
 | --- | --- | --- |
@@ -139,8 +153,9 @@ is "reserved for future use" ([§15.5.3][rfc9110-402]).
 3.3. `title` is the fixed label of the type. A producer MUST NOT write `detail` on mayi's
 behalf. The app MAY set `detail` and `instance`, in its own words and language.
 
-3.4. The type URIs are identifiers. They need not resolve, and a reader compares them as
-strings.
+3.4. The type URIs are identifiers. A reader compares them as strings and does not fetch
+them. [RFC 9457] asks that an `https` type lead to its documentation, and these are to
+lead here before 0.1 is released.
 
 3.5. An API MAY keep a problem type of its own for a permission refusal, and MAY answer
 404 to hide a resource, as it always has. `rbac` exists so that every refusal can be
@@ -162,9 +177,11 @@ Content-Type: application/problem+json
 AuthZEN describes a trusted enforcement point calling a decision point. When the caller is
 the person's own browser or app, the decision point is the only trusted party.
 
-4.1. It MUST take the person from the authenticated session. It MUST reject, with 403, a
-request that names any other `subject`, whether for the whole request or for one
-evaluation.
+4.1. It MUST take the person from the authenticated session. The request still carries
+`subject`, as AuthZEN requires, and a client sends its own. The decision point MUST
+reject, with 403, a request in which any `subject` is another person, whether it stands
+for the whole request or for one evaluation. A request that is also malformed is answered
+400.
 
 4.2. It MUST work out which tenant a resource belongs to. Nothing in the request selects
 the tenant.
@@ -183,42 +200,51 @@ on every request it serves.
 
 ## 5. Deciding
 
-How a producer reaches a decision from what it knows. The inputs are values; where they
-come from is the app's business.
+How a producer reaches a decision from what it knows, which it MUST do as this section
+says. The inputs are values; where they come from is the app's business.
 
 5.1. An action is declared with a `name`, the `resource` type it acts on, an `access`, and
-optionally a `feature` it needs and a `limit` it counts against. `access` is one of:
+optionally a `feature` it needs and a `limit` it counts against. No two actions in a
+catalogue share a name. `access` is one of:
 
 - `read`: leaves data as it was;
 - `write`: changes the tenant's data;
 - `change`: takes out or changes a plan or subscription;
 - `exempt`: never blocked by standing. Paying, updating a card and cancelling are how a
-  tenant gets out of a standing.
+  tenant gets out of a standing. An exempt action still needs its feature and counts
+  against its limit.
 
 5.2. The inputs to a check are:
 
 - `permitted`: whether the person may do the action to the resource. It comes from the
-  app's own roles or from an engine such as OpenFGA. mayi defines no permission model.
-- `standing`: the `stage` the tenant's billing is in, and `blocks`, what it blocks now.
+  app's own roles or from an engine such as OpenFGA, and is `false` for a resource that
+  cannot be found (2.5). mayi defines no permission model.
+- `standing`: the `stage` the tenant's billing is in, and `blocks`, what it blocks now. A
+  tenant in good standing has a stage and no blocks.
 - `features`: the features the tenant's plan includes.
-- `limits`: for each limit, `used` and, if there is one, `hardLimit`.
+- `limits`: for each limit, `used` and, if it has a cap, `hardLimit`.
 
-5.3. A producer takes these steps in order and stops at the first that settles the check:
+5.3. A check for an action that is not in the catalogue, or on another type of resource
+than the action declares, has no answer (2.6), whatever the inputs. For any other check a
+producer takes these steps in order and stops at the first that settles it:
 
 1. `permitted` is `false`: refuse with `rbac`.
-2. `blocks` holds a block that refuses the action's `access`: refuse with `standing`.
-3. The action needs a `feature` that is not in `features`: refuse with `entitlement`.
+2. The action is not `exempt`, and `blocks` holds a block that refuses its `access` (5.5):
+   refuse with `standing`, giving the `stage`.
+3. The action needs a `feature` that is not in `features`: refuse with `entitlement`,
+   naming the feature.
 4. The action counts against a `limit` that has a `hardLimit`, and `used ≥ hardLimit`:
-   refuse with `quota`.
+   refuse with `quota`, naming the limit and giving its `used` and `hardLimit`.
 
-Otherwise the check is allowed. A limit with no `hardLimit` never refuses. A tenant at or
-over its limit, as after a downgrade, cannot add more.
+Otherwise the check is allowed. A limit with no `hardLimit` never refuses, and one whose
+`hardLimit` is 0 always does. A tenant at or over its limit, as after a downgrade, cannot
+add more.
 
 5.4. If the input a step needs is missing, the check has no answer (2.6). The steps before
 it still apply: a person who is not permitted is refused with `rbac` whatever else is
-missing. Step 2 needs `standing` unless the action is `exempt`; step 3 needs `features` if
-the action needs a feature; step 4 needs the limit's entry if the action counts against
-one.
+missing. Step 1 needs `permitted`; step 2 needs `standing` unless the action is `exempt`;
+step 3 needs `features` if the action needs a feature; step 4 needs the limit's entry in
+`limits` if the action counts against one.
 
 5.5. What each block refuses:
 
@@ -230,21 +256,25 @@ one.
 | `billing` | nothing: charges stop accruing, and access is unchanged |
 
 The blocks are independent: `entitlement` alone leaves `change` allowed, so a tenant whose
-subscription has ended can take out another. A producer that meets a block it does not
-know has no answer for the check.
+subscription has ended can take out another. A block the producer does not know might
+refuse anything. If a block it knows refuses the access, step 2 refuses as usual; if none
+does, the check has no answer.
 
 ## 6. Reading
 
-A reader MUST conclude as the `read` cases say. In short:
+A reader MUST conclude as this section says.
 
 6.1. A decision:
 
-- allows if and only if `decision` is the JSON value `true`;
+- allows if and only if it is an object whose `decision` is the JSON value `true`;
 - otherwise has no answer if it is not an object with a boolean `decision`, or if its
-  `context` has an `error` that is not null;
+  `context` has an `error` that is an object;
 - otherwise refuses. The reason is `context.reason` if that is one of the four and its
-  facts are present and well formed. If not, the refusal is plain: the reader knows only
-  that the answer is no.
+  facts are well formed: the member of its name is an object holding the names and counts
+  of 2.3. `rbac` has no facts. If not, the refusal is plain: the reader knows only that
+  the answer is no.
+
+A reader keeps the reason and its facts as 2.3 lists them, and ignores every other member.
 
 6.2. A reader MUST NOT treat a plain refusal as `standing`, `entitlement` or `quota`. It
 knows of nothing to pay for, buy or free up. A deny from an AuthZEN decision point that
@@ -253,16 +283,18 @@ does not know mayi reads as a plain refusal.
 6.3. An Evaluations response is read item by item, in the order asked. If `evaluations` is
 not an array of as many items as were asked, every check has no answer.
 
-6.4. A problem is a mayi refusal if its `type` is one of the four in 3.1. It is read as
-that reason, with the extension members as its facts, and as a plain refusal if they are
-missing or malformed. Any other `type` that starts with
+6.4. A problem is a mayi refusal if it is an object whose `type` is one of the four in
+3.1. It is read as that reason, with the extension members as its facts, and as a plain
+refusal if they are not well formed. Any other `type` that starts with
 `https://shutthegoatup.com/mayi/problems/` is a plain refusal: a reason this reader does
 not know yet. Any other problem is not mayi's, and the reader leaves it to its caller. The
-status is not consulted.
+status and the title are not consulted.
 
-6.5. No answer is neither yes nor no, and mayi does not decide what it means. A client
-chooses whether to show or hide what it has no answer for, and a server chooses whether to
-serve or fail. Each app decides once and writes it down.
+6.5. No answer is neither yes nor no. A client chooses whether to show or hide what it has
+no answer for; each app decides that once and writes it down. What a client shows is not
+access (4.6). A server MUST NOT serve a request it has no answer for: AuthZEN's decisions
+"default to closed" (§7.2.1). It fails the request with an error of its own and not with
+one of the problems of section 3, which would say that the answer is no.
 
 ## 7. Conformance
 
@@ -270,16 +302,21 @@ serve or fail. Each app decides once and writes it down.
 [`cases.schema.json`](schema/cases.schema.json).
 
 - A `decide` case gives the catalogue, what was asked and the inputs of 5.2. It expects
-  the `decision` a producer MUST return and, for a refusal, the `problem` it MUST write.
-  Both are compared as JSON values. For no answer, the content of `error` is not compared.
-- A `read` case gives a decision, an Evaluations response or a problem, and what a reader
-  MUST conclude.
+  the `decision` a producer MUST return and, for a refusal, the `problem` that refuses a
+  request for it (3.5 lets an API answer `rbac` in its own way instead). Both are compared
+  as JSON values, on the members this specification defines: any other, such as a
+  problem's `detail`, is left out. For no answer, the content of `error` is not compared.
+- A `read` case gives a decision, an Evaluations response to a number of `checks`, or a
+  problem, and what a reader MUST conclude: `allowed`; `refused`, with the reason and its
+  facts, or with neither for a plain refusal; `no_answer`; or, for a problem that is not
+  mayi's, `not_mayi`.
 - A `reject` case gives the session's person and a request, and the status a decision
   point a browser calls MUST answer.
 
 Producers MUST pass every `decide` case. Readers MUST pass every `read` case. A decision
-point a browser calls MUST pass every `reject` case. A change to this specification lands
-with the cases that show it.
+point a browser calls MUST pass every `reject` case. The cases cover deciding, reading and
+rejecting; the rules about transport are for each implementation to test. A change to this
+specification lands with the cases that show it.
 
 ## 8. Versioning
 
@@ -290,19 +327,23 @@ the version. The problem type URIs carry none.
 
 ## Where the names come from
 
-- [AuthZEN 1.0][authzen]: the request, the decision, `context.reason` ("MAY provide a
-  reason code in the context", §7.1.2.1) and `context.error` (§7.2.1).
+- [AuthZEN 1.0][authzen]: the request and the decision. AuthZEN leaves `context` to the
+  implementation. Its examples carry a `reason` there ("MAY provide a reason code in the
+  context", §7.1.2.1) and an `error` for an evaluation that failed (§7.2.1); mayi fixes
+  what both hold.
 - [RFC 9457] and [RFC 9110]: the problem and its status.
-- [RFC 9425]: `name`, `used` and `hardLimit`.
+- [RFC 9425]: `name`, `used` and `hardLimit`. [RFC 8620]: the range of a count.
 - [Kill Bill's blocking states][killbill]: the blocks `entitlement`, `change` and
   `billing`. `writes` is mayi's.
 
 The four reasons, their order and the three fact objects are mayi's own.
 
 [authzen]: https://openid.net/specs/authorization-api-1_0.html
+[authzen-cert]: https://github.com/openid/authzen/blob/HEAD/certification/authorization-api-1_0-scenario.md
 [RFC 9457]: https://www.rfc-editor.org/rfc/rfc9457
 [RFC 9110]: https://www.rfc-editor.org/rfc/rfc9110
 [rfc9110-403]: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4
 [rfc9110-402]: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.3
 [RFC 9425]: https://www.rfc-editor.org/rfc/rfc9425
+[RFC 8620]: https://www.rfc-editor.org/rfc/rfc8620
 [killbill]: https://github.com/killbill/killbill-api/blob/master/src/main/java/org/killbill/billing/entitlement/api/BlockingState.java

@@ -33,6 +33,13 @@
       "status": 403
     },
     {
+      "name": "a default subject that is another person, though every check names the session's",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_7"}, "evaluations": [{"subject": {"type": "user", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}]},
+      "status": 403
+    },
+    {
       "name": "a check with no subject",
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluation",
@@ -40,10 +47,45 @@
       "status": 400
     },
     {
+      "name": "several checks with no subject anywhere",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}]},
+      "status": 400
+    },
+    {
       "name": "a semantic other than execute_all",
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluations",
       "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "deny_on_first_deny"}},
+      "status": 400
+    },
+    {
+      "name": "the other semantic AuthZEN defines",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "permit_on_first_permit"}},
+      "status": 400
+    },
+    {
+      "name": "a semantic nobody defines",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "all_or_nothing"}},
+      "status": 400
+    },
+    {
+      "name": "a semantic that is not a string",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": 1}},
+      "status": 400
+    },
+    {
+      "name": "another person and another semantic at once",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_7"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "deny_on_first_deny"}},
       "status": 400
     }
   ]

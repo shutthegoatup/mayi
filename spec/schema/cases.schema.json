@@ -121,7 +121,7 @@
       "properties": {
         "name": {"type": "string", "minLength": 1},
         "decision": true,
-        "asked": {"type": "integer", "minimum": 1},
+        "checks": {"type": "integer", "minimum": 1},
         "response": true,
         "problem": true,
         "expect": true
@@ -131,23 +131,23 @@
         {
           "type": "object",
           "required": ["decision"],
-          "not": {"anyOf": [{"required": ["asked"]}, {"required": ["response"]}, {"required": ["problem"]}]},
+          "not": {"anyOf": [{"required": ["checks"]}, {"required": ["response"]}, {"required": ["problem"]}]},
           "properties": {"expect": {"$ref": "#/$defs/conclusion"}}
         },
         {
           "type": "object",
-          "required": ["asked", "response"],
+          "required": ["checks", "response"],
           "not": {"anyOf": [{"required": ["decision"]}, {"required": ["problem"]}]},
           "properties": {"expect": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/conclusion"}}}
         },
         {
           "type": "object",
           "required": ["problem"],
-          "not": {"anyOf": [{"required": ["decision"]}, {"required": ["asked"]}, {"required": ["response"]}]},
+          "not": {"anyOf": [{"required": ["decision"]}, {"required": ["checks"]}, {"required": ["response"]}]},
           "properties": {
             "expect": {
               "anyOf": [
-                {"$ref": "#/$defs/conclusion"},
+                {"$ref": "#/$defs/conclusion", "type": "object", "properties": {"outcome": {"const": "refused"}}},
                 {
                   "description": "Not a mayi problem: the reader leaves it to its caller.",
                   "type": "object",

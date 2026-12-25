@@ -20,6 +20,11 @@
       "expect": {"outcome": "allowed"}
     },
     {
+      "name": "a true decision allows even with an error beside it",
+      "decision": {"decision": true, "context": {"error": {"message": "partial"}}},
+      "expect": {"outcome": "allowed"}
+    },
+    {
       "name": "rbac",
       "decision": {"decision": false, "context": {"reason": "rbac"}},
       "expect": {"outcome": "refused", "reason": "rbac"}
@@ -48,6 +53,21 @@
       "name": "rbac ignores facts sent with it",
       "decision": {"decision": false, "context": {"reason": "rbac", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
       "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "another reason's facts beside its own are ignored",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}, "standing": {"stage": "locked"}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "a reader does not second-guess the counts",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 1, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 1, "hardLimit": 5}}
+    },
+    {
+      "name": "a count written with a fraction of zero is still a count",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5.0, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
     },
     {
       "name": "a reason the reader does not know is a plain refusal",
@@ -80,8 +100,18 @@
       "expect": {"outcome": "refused"}
     },
     {
+      "name": "quota with a count that is a boolean is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": true, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
       "name": "quota with a negative count is a plain refusal",
       "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": -1, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a negative limit is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": -1}}},
       "expect": {"outcome": "refused"}
     },
     {
@@ -90,8 +120,23 @@
       "expect": {"outcome": "refused"}
     },
     {
-      "name": "quota with a count past 2^53 - 1 is a plain refusal",
+      "name": "quota with a limit past 2^53 - 1 is a plain refusal",
       "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 9007199254740992}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a count past 2^53 - 1 is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 9007199254740992, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with an empty name is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota whose facts are not an object is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": "seats"}},
       "expect": {"outcome": "refused"}
     },
     {
@@ -105,6 +150,11 @@
       "expect": {"outcome": "refused"}
     },
     {
+      "name": "entitlement with an empty feature is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "entitlement", "entitlement": {"feature": ""}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
       "name": "an error is no answer",
       "decision": {"decision": false, "context": {"error": {"message": "unknown action"}}},
       "expect": {"outcome": "no_answer"}
@@ -115,12 +165,27 @@
       "expect": {"outcome": "no_answer"}
     },
     {
-      "name": "an error of any type is no answer",
-      "decision": {"decision": false, "context": {"error": "unavailable"}},
+      "name": "an empty error is no answer",
+      "decision": {"decision": false, "context": {"error": {}}},
       "expect": {"outcome": "no_answer"}
     },
     {
-      "name": "a null error is no error",
+      "name": "an error that is a string is not an error",
+      "decision": {"decision": false, "context": {"error": "unavailable"}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "an error that is a list is not an error",
+      "decision": {"decision": false, "context": {"error": ["unavailable"]}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "an error that is false is not an error",
+      "decision": {"decision": false, "context": {"error": false, "reason": "rbac"}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "a null error is not an error",
       "decision": {"decision": false, "context": {"error": null, "reason": "rbac"}},
       "expect": {"outcome": "refused", "reason": "rbac"}
     },
@@ -135,6 +200,11 @@
       "expect": {"outcome": "no_answer"}
     },
     {
+      "name": "a bare true is no answer",
+      "decision": true,
+      "expect": {"outcome": "no_answer"}
+    },
+    {
       "name": "null is no answer",
       "decision": null,
       "expect": {"outcome": "no_answer"}
@@ -146,39 +216,45 @@
     },
     {
       "name": "answers are read in the order asked",
-      "asked": 3,
+      "checks": 3,
       "response": {"evaluations": [{"decision": false, "context": {"reason": "entitlement", "entitlement": {"feature": "custom_domain"}}}, {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}}, {"decision": true}]},
       "expect": [{"outcome": "refused", "reason": "entitlement", "entitlement": {"feature": "custom_domain"}}, {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}, {"outcome": "allowed"}]
     },
     {
       "name": "a decision beside evaluations is ignored",
-      "asked": 1,
+      "checks": 1,
       "response": {"decision": false, "evaluations": [{"decision": true}]},
       "expect": [{"outcome": "allowed"}]
     },
     {
       "name": "one malformed answer does not spoil the others",
-      "asked": 3,
+      "checks": 3,
       "response": {"evaluations": [{"decision": true}, null, {"decision": false, "context": {"reason": "rbac"}}]},
       "expect": [{"outcome": "allowed"}, {"outcome": "no_answer"}, {"outcome": "refused", "reason": "rbac"}]
     },
     {
       "name": "fewer answers than asked is no answer for every check",
-      "asked": 2,
+      "checks": 2,
       "response": {"evaluations": [{"decision": true}]},
       "expect": [{"outcome": "no_answer"}, {"outcome": "no_answer"}]
     },
     {
       "name": "more answers than asked is no answer for every check",
-      "asked": 1,
+      "checks": 1,
       "response": {"evaluations": [{"decision": true}, {"decision": true}]},
       "expect": [{"outcome": "no_answer"}]
     },
     {
       "name": "a response with no evaluations is no answer for every check",
-      "asked": 2,
+      "checks": 2,
       "response": {"decision": true},
       "expect": [{"outcome": "no_answer"}, {"outcome": "no_answer"}]
+    },
+    {
+      "name": "a bare decision does not answer one check asked as several",
+      "checks": 1,
+      "response": {"decision": true},
+      "expect": [{"outcome": "no_answer"}]
     },
     {
       "name": "a quota problem",
@@ -211,6 +287,11 @@
       "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
     },
     {
+      "name": "the title is not consulted",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Too many", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
       "name": "a mayi type the reader does not know is a plain refusal",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/region", "title": "Refused", "status": 403},
       "expect": {"outcome": "refused"}
@@ -221,9 +302,34 @@
       "expect": {"outcome": "refused"}
     },
     {
+      "name": "the bare prefix is no reason",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused"}
+    },
+    {
       "name": "a mayi problem without its facts is a plain refusal",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403},
       "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem with a malformed count is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": "5", "hardLimit": 5}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem with an empty name is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/entitlement", "title": "Not included in the plan", "status": 403, "entitlement": {"feature": ""}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem whose facts are not an object is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/standing", "title": "Billing standing does not allow this", "status": 403, "standing": "read_only"},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a type in another letter case is not mayi's",
+      "problem": {"type": "https://shutthegoatup.com/mayi/Problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "not_mayi"}
     },
     {
       "name": "a problem of another type is not mayi's",

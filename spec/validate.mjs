@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import Ajv2020 from "ajv/dist/2020.js";
 
 const here = import.meta.dirname;
 const load = (dir, name) => JSON.parse(readFileSync(join(here, dir, name), "utf8"));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Conditional branches require members their own subschema does not declare.
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false });
@@ -20,6 +20,8 @@ for (const name of files) {
     for (const e of valid.errors) faults.push(`${name}${e.instancePath}: ${e.message}`);
     continue;
   }
+  const actions = (file.catalogue ?? []).map((a) => a.name);
+  if (new Set(actions).size !== actions.length) faults.push(`${name}: two actions share a name`);
   const seen = new Set();
   for (const c of file.cases) {
     count++;
@@ -28,12 +30,12 @@ for (const name of files) {
     if (file.kind === "decide" && c.problem) {
       const { reason } = c.decision.context;
       const type = `https://shutthegoatup.com/mayi/problems/${reason}`;
-      if (c.problem.type !== type || !same(c.problem[reason], c.decision.context[reason])) {
+      if (c.problem.type !== type || !isDeepStrictEqual(c.problem[reason], c.decision.context[reason])) {
         faults.push(`${name}: "${c.name}": the problem and the decision disagree`);
       }
     }
-    if (Array.isArray(c.expect) && c.expect.length !== c.asked) {
-      faults.push(`${name}: "${c.name}": expects ${c.expect.length} conclusions for ${c.asked} checks`);
+    if (Array.isArray(c.expect) && c.expect.length !== c.checks) {
+      faults.push(`${name}: "${c.name}": expects ${c.expect.length} conclusions for ${c.checks} checks`);
     }
   }
 }
