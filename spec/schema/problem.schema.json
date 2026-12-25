@@ -2,199 +2,54 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shutthegoatup.com/mayi/0.1/problem.schema.json",
   "title": "mayi 0.1 refusal problem",
-  "description": "An RFC 9457 problem refusing a request, whose extension members are the decision's context. A disabled check is an ordinary 404.",
+  "description": "An RFC 9457 problem refusing a request (section 3). Its type names the reason and its extension members are that reason's facts. It binds producers. Readers follow section 6.",
   "type": "object",
-  "required": [
-    "type",
-    "title",
-    "status"
-  ],
+  "required": ["type", "title", "status"],
   "properties": {
-    "type": {
-      "type": "string",
-      "format": "uri"
-    },
-    "title": {
-      "type": "string"
-    },
-    "status": {
-      "type": "integer"
-    },
-    "detail": {
-      "type": "string"
-    },
-    "instance": {
-      "type": "string",
-      "format": "uri-reference"
-    }
+    "type": {"type": "string"},
+    "title": {"type": "string"},
+    "status": {"const": 403},
+    "detail": {"type": "string"},
+    "instance": {"type": "string"}
   },
   "oneOf": [
     {
+      "type": "object",
       "properties": {
-        "type": {
-          "const": "about:blank"
-        },
-        "title": {
-          "const": "Not Found"
-        },
-        "status": {
-          "const": 404
-        },
-        "detail": true,
-        "instance": true
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/rbac"},
+        "title": {"const": "Not permitted"}
       },
-      "additionalProperties": false
+      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
     },
     {
-      "required": [
-        "reason",
-        "reasons",
-        "resolvable"
-      ],
+      "type": "object",
+      "required": ["standing"],
       "properties": {
-        "type": true,
-        "title": true,
-        "status": true,
-        "detail": true,
-        "instance": true,
-        "reason": true,
-        "reasons": true,
-        "resolvable": true
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/standing"},
+        "title": {"const": "Billing standing does not allow this"},
+        "standing": {"$ref": "decision.schema.json#/$defs/standing"}
       },
-      "allOf": [
-        {
-          "$ref": "decision.schema.json#/$defs/members"
-        },
-        {
-          "$ref": "#/$defs/byReason"
-        }
-      ],
-      "unevaluatedProperties": false
+      "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["entitlement"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/entitlement"},
+        "title": {"const": "Not included in the plan"},
+        "entitlement": {"$ref": "decision.schema.json#/$defs/entitlement"}
+      },
+      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["quota"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/quota"},
+        "title": {"const": "Limit reached"},
+        "quota": {"$ref": "decision.schema.json#/$defs/quota"}
+      },
+      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
     }
-  ],
-  "$defs": {
-    "byReason": {
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "standing"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "type": {
-                "const": "https://shutthegoatup.com/mayi/problems/standing"
-              },
-              "status": {
-                "const": 402
-              },
-              "title": {
-                "const": "Billing standing does not allow this"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "feature"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "type": {
-                "const": "https://shutthegoatup.com/mayi/problems/feature"
-              },
-              "status": {
-                "const": 402
-              },
-              "title": {
-                "const": "Not included in the plan"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "limit"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "type": {
-                "const": "https://shutthegoatup.com/mayi/problems/limit"
-              },
-              "status": {
-                "const": 402
-              },
-              "title": {
-                "const": "Limit reached"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "setup"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "type": {
-                "const": "https://shutthegoatup.com/mayi/problems/setup"
-              },
-              "status": {
-                "const": 409
-              },
-              "title": {
-                "const": "Setup required"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "role"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "type": {
-                "const": "https://shutthegoatup.com/mayi/problems/role"
-              },
-              "status": {
-                "const": 403
-              },
-              "title": {
-                "const": "Not permitted"
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "properties": {
-              "reason": {
-                "const": "disabled"
-              }
-            }
-          }
-        }
-      ]
-    }
-  }
+  ]
 }

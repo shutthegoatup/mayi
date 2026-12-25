@@ -2,80 +2,245 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shutthegoatup.com/mayi/0.1/cases.schema.json",
   "title": "mayi 0.1 conformance cases",
+  "description": "One file of cases of one kind (section 7).",
   "type": "object",
   "required": ["mayi", "kind", "description", "cases"],
   "properties": {
     "$schema": {"type": "string"},
     "mayi": {"const": "0.1"},
-    "kind": {"enum": ["decide", "read"]},
+    "kind": {"enum": ["decide", "read", "reject"]},
     "description": {"type": "string", "minLength": 1},
+    "catalogue": {
+      "description": "The actions a decide file's producer knows.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/action"}
+    },
     "cases": {"type": "array", "minItems": 1}
   },
   "additionalProperties": false,
   "allOf": [
     {
-      "if": {"properties": {"kind": {"const": "decide"}}},
-      "then": {"properties": {"cases": {"items": {"$ref": "#/$defs/decide"}}}}
+      "if": {"type": "object", "properties": {"kind": {"const": "decide"}}},
+      "then": {
+        "type": "object",
+        "required": ["catalogue"],
+        "properties": {"cases": {"type": "array", "items": {"$ref": "#/$defs/decide"}}}
+      },
+      "else": {"type": "object", "not": {"required": ["catalogue"]}}
     },
     {
-      "if": {"properties": {"kind": {"const": "read"}}},
-      "then": {"properties": {"cases": {"items": {"$ref": "#/$defs/read"}}}}
+      "if": {"type": "object", "properties": {"kind": {"const": "read"}}},
+      "then": {"type": "object", "properties": {"cases": {"type": "array", "items": {"$ref": "#/$defs/read"}}}}
+    },
+    {
+      "if": {"type": "object", "properties": {"kind": {"const": "reject"}}},
+      "then": {"type": "object", "properties": {"cases": {"type": "array", "items": {"$ref": "#/$defs/reject"}}}}
     }
   ],
   "$defs": {
-    "decide": {
-      "description": "A producer given check and facts returns decision, and refuses a request with status.",
+    "action": {
+      "description": "An action as its catalogue declares it (5.1).",
       "type": "object",
-      "required": ["name", "check", "facts", "decision"],
+      "required": ["name", "resource", "access"],
       "properties": {
         "name": {"type": "string", "minLength": 1},
-        "description": {"type": "string"},
-        "check": {"$ref": "check.schema.json"},
-        "facts": {"$ref": "facts.schema.json"},
+        "resource": {"type": "string", "minLength": 1},
+        "access": {"enum": ["read", "write", "change", "exempt"]},
+        "feature": {"type": "string", "minLength": 1},
+        "limit": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "entity": {
+      "type": "object",
+      "required": ["type", "id"],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "id": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "inputs": {
+      "description": "What the producer knows (5.2). An absent member is a missing input.",
+      "type": "object",
+      "properties": {
+        "permitted": {"type": "boolean"},
+        "standing": {
+          "type": "object",
+          "required": ["stage", "blocks"],
+          "properties": {
+            "stage": {"type": "string", "minLength": 1},
+            "blocks": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+          },
+          "additionalProperties": false
+        },
+        "features": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["used"],
+            "properties": {
+              "used": {"$ref": "decision.schema.json#/$defs/count"},
+              "hardLimit": {"$ref": "decision.schema.json#/$defs/count"}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "decide": {
+      "description": "A producer asked this, knowing inputs, returns decision and, for a refusal, writes problem.",
+      "type": "object",
+      "required": ["name", "asked", "inputs", "decision"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "asked": {
+          "type": "object",
+          "required": ["action", "resource"],
+          "properties": {
+            "action": {"type": "string", "minLength": 1},
+            "resource": {"$ref": "#/$defs/entity"}
+          },
+          "additionalProperties": false
+        },
+        "inputs": {"$ref": "#/$defs/inputs"},
         "decision": {"$ref": "decision.schema.json"},
-        "status": {"enum": [402, 403, 404, 409]}
+        "problem": {"$ref": "problem.schema.json"}
       },
       "additionalProperties": false,
-      "if": {"properties": {"decision": {"properties": {"decision": {"const": false}}}}},
-      "then": {"required": ["status"]},
-      "else": {"not": {"required": ["status"]}}
+      "if": {"type": "object", "properties": {"decision": {"$ref": "decision.schema.json#/$defs/refused"}}},
+      "then": {"type": "object", "required": ["problem"]},
+      "else": {"type": "object", "not": {"required": ["problem"]}}
     },
     "read": {
-      "description": "A reader given a decision, a document and a check name, or a problem concludes expect. Inputs are deliberately unconstrained: readers meet malformed and newer data.",
+      "description": "A reader given a decision, an Evaluations response to so many checks, or a problem concludes expect. The inputs are unconstrained: readers meet malformed and newer data.",
       "type": "object",
       "required": ["name", "expect"],
       "properties": {
         "name": {"type": "string", "minLength": 1},
-        "description": {"type": "string"},
         "decision": true,
-        "document": true,
-        "check": {"type": "string"},
-        "problem": {"type": "object"},
-        "expect": {"$ref": "#/$defs/expect"}
+        "asked": {"type": "integer", "minimum": 1},
+        "response": true,
+        "problem": true,
+        "expect": true
       },
       "additionalProperties": false,
       "oneOf": [
-        {"required": ["decision"], "not": {"anyOf": [{"required": ["document"]}, {"required": ["check"]}, {"required": ["problem"]}]}},
-        {"required": ["document", "check"], "not": {"anyOf": [{"required": ["decision"]}, {"required": ["problem"]}]}},
-        {"required": ["problem"], "not": {"anyOf": [{"required": ["decision"]}, {"required": ["document"]}, {"required": ["check"]}]}}
+        {
+          "type": "object",
+          "required": ["decision"],
+          "not": {"anyOf": [{"required": ["asked"]}, {"required": ["response"]}, {"required": ["problem"]}]},
+          "properties": {"expect": {"$ref": "#/$defs/conclusion"}}
+        },
+        {
+          "type": "object",
+          "required": ["asked", "response"],
+          "not": {"anyOf": [{"required": ["decision"]}, {"required": ["problem"]}]},
+          "properties": {"expect": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/conclusion"}}}
+        },
+        {
+          "type": "object",
+          "required": ["problem"],
+          "not": {"anyOf": [{"required": ["decision"]}, {"required": ["asked"]}, {"required": ["response"]}]},
+          "properties": {
+            "expect": {
+              "anyOf": [
+                {"$ref": "#/$defs/conclusion"},
+                {
+                  "description": "Not a mayi problem: the reader leaves it to its caller.",
+                  "type": "object",
+                  "required": ["outcome"],
+                  "properties": {"outcome": {"const": "not_mayi"}},
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        }
       ]
     },
-    "expect": {
+    "conclusion": {
+      "description": "What a reader concludes. A refusal with no reason is a plain refusal (6.1).",
       "type": "object",
-      "required": ["allowed", "hidden", "resolvable"],
+      "required": ["outcome"],
       "properties": {
-        "allowed": {"type": "boolean"},
-        "reason": {
-          "description": "The primary reason as the reader takes it: a code this version defines, or unknown.",
-          "anyOf": [{"$ref": "common.schema.json#/$defs/reason"}, {"const": "unknown"}]
+        "outcome": {"enum": ["allowed", "refused", "no_answer"]},
+        "reason": {"enum": ["rbac", "standing", "entitlement", "quota"]},
+        "standing": {
+          "type": "object",
+          "required": ["stage"],
+          "properties": {"stage": {"$ref": "decision.schema.json#/$defs/name"}},
+          "additionalProperties": false
         },
-        "hidden": {"type": "boolean"},
-        "resolvable": {"type": "boolean"}
+        "entitlement": {
+          "type": "object",
+          "required": ["feature"],
+          "properties": {"feature": {"$ref": "decision.schema.json#/$defs/name"}},
+          "additionalProperties": false
+        },
+        "quota": {
+          "type": "object",
+          "required": ["name", "used", "hardLimit"],
+          "properties": {
+            "name": {"$ref": "decision.schema.json#/$defs/name"},
+            "used": {"$ref": "decision.schema.json#/$defs/count"},
+            "hardLimit": {"$ref": "decision.schema.json#/$defs/count"}
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false,
-      "if": {"properties": {"allowed": {"const": false}}},
-      "then": {"required": ["reason"]},
-      "else": {"not": {"required": ["reason"]}, "properties": {"hidden": {"const": false}, "resolvable": {"const": false}}}
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"outcome": {"enum": ["allowed", "no_answer"]}},
+          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "properties": {"outcome": {"const": "refused"}},
+          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["reason"],
+          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "rbac"}},
+          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["reason", "standing"],
+          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "standing"}},
+          "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["reason", "entitlement"],
+          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "entitlement"}},
+          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["reason", "quota"],
+          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "quota"}},
+          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
+        }
+      ]
+    },
+    "reject": {
+      "description": "A decision point a browser calls, whose session is this person, answers this request with status.",
+      "type": "object",
+      "required": ["name", "session", "endpoint", "request", "status"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "session": {"$ref": "#/$defs/entity"},
+        "endpoint": {"enum": ["evaluation", "evaluations"]},
+        "request": {"type": "object"},
+        "status": {"enum": [400, 403]}
+      },
+      "additionalProperties": false
     }
   }
 }

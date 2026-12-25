@@ -1,0 +1,50 @@
+{
+  "$schema": "../schema/cases.schema.json",
+  "mayi": "0.1",
+  "kind": "reject",
+  "description": "Requests a decision point a browser calls refuses whole (sections 1 and 4).",
+  "cases": [
+    {
+      "name": "a check that names another person",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"subject": {"type": "user", "id": "u_7"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 403
+    },
+    {
+      "name": "a subject of another type with the same id",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"subject": {"type": "service", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 403
+    },
+    {
+      "name": "several checks that default to another person",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_7"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}]},
+      "status": 403
+    },
+    {
+      "name": "one check among several that names another person",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}, {"subject": {"type": "user", "id": "u_7"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}]},
+      "status": 403
+    },
+    {
+      "name": "a check with no subject",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 400
+    },
+    {
+      "name": "a semantic the decision point does not support",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "deny_on_first_deny"}},
+      "status": 400
+    }
+  ]
+}
