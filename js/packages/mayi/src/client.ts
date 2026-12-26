@@ -141,7 +141,7 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
         return Promise.reject(new TypeError(`mayi: ${action} is done to a ${type}, not a ${resource.type}`));
       }
       // The server rejects a whole request for one malformed check, so it is not sent.
-      if (typeof resource.id !== "string") {
+      if (typeof resource.id !== "string" || resource.id === "") {
         return Promise.reject(new TypeError(`mayi: the ${type} that ${action} is done to has no id`));
       }
       return new Promise<Decision>((resolve, reject) => {

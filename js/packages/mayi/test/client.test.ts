@@ -288,6 +288,7 @@ describe("a check the catalogue cannot make", () => {
       /^mayi: the studio that members\.invite is done to has no id$/,
     ],
     "a resource whose id is a number": ["members.invite", { type: "studio", id: 9 } as never, /has no id$/],
+    "a resource whose id is empty": ["members.invite", studio(""), /has no id$/],
   };
   for (const [name, [action, resource, message]] of Object.entries(mistakes)) {
     test(`${name} is a mistake, not a question`, async () => {
