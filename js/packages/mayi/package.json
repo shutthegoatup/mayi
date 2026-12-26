@@ -1,0 +1,28 @@
+{
+  "name": "@shutthegoatup/mayi",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reads mayi decisions and problems: may I, and if not, why.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shutthegoatup/mayi.git",
+    "directory": "js/packages/mayi"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "build": "tsc -p tsconfig.build.json"
+  }
+}
