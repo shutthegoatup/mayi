@@ -32,7 +32,9 @@ if (!d.allowed) return forbidden(d);
   that resolves is a yes or a no, so `if (!d.allowed)` is a safe guard.
 - **The person is the session's.** `subject` names the signed-in person exactly as the
   server's session does; the server refuses a request about anyone else. It is called
-  when a request goes, so it follows a sign-in or sign-out.
+  for each check, so it follows a sign-in or sign-out, and checks for two people are two
+  requests. On a server that answers for many people, it must give the person of the
+  request in hand, such as from `AsyncLocalStorage`, which `fetch` then runs under too.
 - **The app's own `fetch`.** Pass `fetch` to send the request the way the app's API calls
   are sent, with its credentials and its timeout. The client sets neither.
 
