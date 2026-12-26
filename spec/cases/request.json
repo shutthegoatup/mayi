@@ -1,9 +1,58 @@
 {
   "$schema": "../schema/cases.schema.json",
   "mayi": "0.1",
-  "kind": "reject",
-  "description": "Requests a decision point a browser calls refuses whole (sections 1 and 4).",
+  "kind": "request",
+  "description": "The status a decision point a browser calls answers a request with: 200 when it answers the checks, 400 or 403 when it rejects the request (sections 1 and 4).",
   "cases": [
+    {
+      "name": "a check by the session's person",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 200
+    },
+    {
+      "name": "several checks by the session's person",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}, {"action": {"name": "project.update"}, "resource": {"type": "project", "id": "p_7"}}]},
+      "status": 200
+    },
+    {
+      "name": "no evaluations array is one check, as in AuthZEN",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 200
+    },
+    {
+      "name": "execute_all asked for by name",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}, {"action": {"name": "project.update"}, "resource": {"type": "project", "id": "p_7"}}], "options": {"evaluations_semantic": "execute_all"}},
+      "status": 200
+    },
+    {
+      "name": "members the decision point does not know",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "trace": "t1", "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}, "trace": "t2"}]},
+      "status": 200
+    },
+    {
+      "name": "options on one check, which AuthZEN does not define there",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}, "options": {"evaluations_semantic": "deny_on_first_deny"}},
+      "status": 200
+    },
+    {
+      "name": "the session's person with properties",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"subject": {"type": "user", "id": "u_42", "properties": {"role": "owner"}}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}, "context": {"admin": true}},
+      "status": 200
+    },
     {
       "name": "a check that names another person",
       "session": {"type": "user", "id": "u_42"},
@@ -44,6 +93,20 @@
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluation",
       "request": {"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 400
+    },
+    {
+      "name": "a subject that lacks its type",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluation",
+      "request": {"subject": {"id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}},
+      "status": 400
+    },
+    {
+      "name": "one check among several with no resource",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}, {"action": {"name": "members.invite"}}]},
       "status": 400
     },
     {

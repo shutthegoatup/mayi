@@ -277,6 +277,11 @@
       "expect": {"outcome": "refused", "reason": "rbac"}
     },
     {
+      "name": "an rbac problem ignores facts sent with it",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
       "name": "the app's detail and instance are ignored",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}, "detail": "Votre studio a atteint sa limite de 5 membres.", "instance": "/api/v1/studios/st_9/members"},
       "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
@@ -300,6 +305,11 @@
       "name": "a mayi type with a trailing slash is not the type",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota/", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
       "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a type that stops short of the prefix's slash is not mayi's",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "not_mayi"}
     },
     {
       "name": "the bare prefix is no reason",

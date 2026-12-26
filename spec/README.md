@@ -180,8 +180,8 @@ the person's own browser or app, the decision point is the only trusted party.
 4.1. It MUST take the person from the authenticated session. The request still carries
 `subject`, as AuthZEN requires, and a client sends its own. The decision point MUST
 reject, with 403, a request in which any `subject` is another person, whether it stands
-for the whole request or for one evaluation. A request that is also malformed is answered
-400.
+for the whole request or for one evaluation. A request that is also malformed, or that
+asks for another semantic (4.5), is answered 400.
 
 4.2. It MUST work out which tenant a resource belongs to. Nothing in the request selects
 the tenant.
@@ -310,13 +310,14 @@ one of the problems of section 3, which would say that the answer is no.
   problem, and what a reader MUST conclude: `allowed`; `refused`, with the reason and its
   facts, or with neither for a plain refusal; `no_answer`; or, for a problem that is not
   mayi's, `not_mayi`.
-- A `reject` case gives the session's person and a request, and the status a decision
-  point a browser calls MUST answer.
+- A `request` case gives the session's person and a request, and the status a decision
+  point a browser calls MUST answer: 200 when it answers the checks, 400 or 403 when it
+  rejects the request.
 
 Producers MUST pass every `decide` case. Readers MUST pass every `read` case. A decision
-point a browser calls MUST pass every `reject` case. The cases cover deciding, reading and
-rejecting; the rules about transport are for each implementation to test. A change to this
-specification lands with the cases that show it.
+point a browser calls MUST pass every `request` case. The other rules about transport are
+for each implementation to test. A change to this specification lands with the cases that
+show it.
 
 ## 8. Versioning
 

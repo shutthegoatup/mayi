@@ -8,7 +8,7 @@
   "properties": {
     "$schema": {"type": "string"},
     "mayi": {"const": "0.1"},
-    "kind": {"enum": ["decide", "read", "reject"]},
+    "kind": {"enum": ["decide", "read", "request"]},
     "description": {"type": "string", "minLength": 1},
     "catalogue": {
       "description": "The actions a decide file's producer knows.",
@@ -33,8 +33,8 @@
       "then": {"type": "object", "properties": {"cases": {"type": "array", "items": {"$ref": "#/$defs/read"}}}}
     },
     {
-      "if": {"type": "object", "properties": {"kind": {"const": "reject"}}},
-      "then": {"type": "object", "properties": {"cases": {"type": "array", "items": {"$ref": "#/$defs/reject"}}}}
+      "if": {"type": "object", "properties": {"kind": {"const": "request"}}},
+      "then": {"type": "object", "properties": {"cases": {"type": "array", "items": {"$ref": "#/$defs/request"}}}}
     }
   ],
   "$defs": {
@@ -229,8 +229,8 @@
         }
       ]
     },
-    "reject": {
-      "description": "A decision point a browser calls, whose session is this person, answers this request with status.",
+    "request": {
+      "description": "A decision point a browser calls, whose session is this person, answers this request with status: 200 when it answers the checks.",
       "type": "object",
       "required": ["name", "session", "endpoint", "request", "status"],
       "properties": {
@@ -238,7 +238,7 @@
         "session": {"$ref": "#/$defs/entity"},
         "endpoint": {"enum": ["evaluation", "evaluations"]},
         "request": {"type": "object"},
-        "status": {"enum": [400, 403]}
+        "status": {"enum": [200, 400, 403]}
       },
       "additionalProperties": false
     }
