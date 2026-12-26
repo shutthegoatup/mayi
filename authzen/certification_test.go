@@ -22,8 +22,11 @@ import (
 // https://github.com/openid/authzen/blob/7a205fd2c7be7c977db524bfe79175529002d88a/certification/authorization-api-1_0-scenario.md
 
 // The scenario's fixture (C.1): alice may read and write record-1 and read record-2, and
-// bob may read record-1.
-func fixture() *authzen.Server {
+// bob may read record-1. The scenario's caller is a trusted service, which may ask about
+// anyone.
+func fixture() *authzen.Server { return fixtureFor(authzen.Trusted()) }
+
+func fixtureFor(caller authzen.Caller) *authzen.Server {
 	cat := mayi.NewCatalogue()
 	for _, name := range []string{"read", "write", "delete"} {
 		cat.Action(name, "record", mayi.Exempt)
@@ -55,7 +58,22 @@ func fixture() *authzen.Server {
 			}
 			return answers, nil
 		},
-	}), authzen.Trusted())
+	}), caller)
+}
+
+// A server that a person's browser calls is stricter than AuthZEN by design: it answers
+// about that person only. So it refuses the scenario's requests about anyone else, and
+// C.3.2.5, which asks about two people at once, whoever its person is.
+func TestASessionServerAnswersTheScenarioForItsPersonOnly(t *testing.T) {
+	alice := fixtureFor(session(mayi.Subject{Type: "user", ID: "alice"}))
+	if !send(t, alice.Evaluation(), aliceReadsRecord1).decision(t) {
+		t.Fatal("C.2.2.1: denied")
+	}
+	wantStatus(t, send(t, alice.Evaluation(), bobWritesRecord1), http.StatusForbidden)
+	twoPeople := `{"evaluations": [` + aliceReadsRecord1 + `,` + bobWritesRecord1 + `]}`
+	wantStatus(t, send(t, alice.Evaluations(), twoPeople), http.StatusForbidden)
+	bob := fixtureFor(session(mayi.Subject{Type: "user", ID: "bob"}))
+	wantStatus(t, send(t, bob.Evaluations(), twoPeople), http.StatusForbidden)
 }
 
 type answered struct {

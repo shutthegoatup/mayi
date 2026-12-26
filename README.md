@@ -23,6 +23,8 @@ It adds four values of `context.reason`, three small fact objects, and four
   - package `problem`, which refuses a request with the answer.
 
 Status: draft, with no release. The Go module passes the specification's `decide` and
-`request` cases, and answers the requests of the AuthZEN working group's certification
-scenario, at its Basic Core, Batch Core and Discovery levels, as the scenario expects. The
-TypeScript libraries are not written yet.
+`request` cases. Its tests also put the requests of the AuthZEN working group's
+certification scenario (Basic Core, Batch Core and Discovery) to a server for trusted
+callers, which answers them as the scenario expects; no certification harness has been
+run. A server that a browser calls is stricter by design: it answers about the session's
+person only. The TypeScript libraries are not written yet.

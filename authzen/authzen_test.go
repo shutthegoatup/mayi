@@ -526,6 +526,40 @@ func TestABodyThatCannotBeReadIsRejected(t *testing.T) {
 	}
 }
 
+// A request its client has abandoned fails every source that honours the context. That
+// is routine, and is not reported as a source failing; a request the server itself timed
+// out is.
+func TestAnAbandonedRequestIsNotReported(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end      func(context.Context) (context.Context, context.CancelFunc)
+		reported bool
+	}{
+		"the client went away": {context.WithCancel, false},
+		"the server timed out": {func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, -1)
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := tc.end(context.Background())
+			cancel()
+			a := newApp()
+			a.down["standing"] = ctx.Err()
+			logged, out := quiet()
+			server := authzen.NewServer(a.checker(), session(u42), logged)
+
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(invite)).WithContext(ctx)
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			server.Evaluation().ServeHTTP(w, r)
+
+			wantBody(t, w, http.StatusOK, noAnswer)
+			if reported := out.Len() != 0; reported != tc.reported {
+				t.Fatalf("the server reported: %q", out)
+			}
+		})
+	}
+}
+
 // With no Logger option the server reports to whatever slog's default is when it reports.
 func TestAServerReportsToTheDefaultLoggerUnlessGivenOne(t *testing.T) {
 	a := newApp()

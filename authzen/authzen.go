@@ -13,6 +13,7 @@
 package authzen
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -197,7 +198,8 @@ func (s *Server) decide(r *http.Request, checks []check) []mayi.Decision {
 		asked = append(asked, i)
 	}
 	answers, err := s.checker.CheckAll(r.Context(), queries)
-	if err != nil {
+	// A client that has gone away fails every source, and that is not a source failing.
+	if err != nil && !errors.Is(r.Context().Err(), context.Canceled) {
 		log := s.log
 		if log == nil {
 			log = slog.Default()
