@@ -134,8 +134,8 @@ func Consumes(l Limit) ActionOption {
 }
 
 // Action declares an action on a type of resource. It panics if the name or the resource
-// type is empty, the name is already declared, the access is not one of the four, or a
-// feature or limit comes from another catalogue.
+// type is empty, the name is already declared, the access is not one of the four, or it
+// names a feature or limit this catalogue does not declare.
 func (c *Catalogue) Action(name, resource string, access Access, opts ...ActionOption) Action {
 	a, err := c.declare(name, resource, access, opts...)
 	if err != nil {

@@ -204,8 +204,8 @@ func TestADeclarationThatIsWrongPanics(t *testing.T) {
 		"two limits": func(c *mayi.Catalogue) {
 			c.Action("a", "studio", mayi.Write, mayi.Consumes(c.Limit("l")), mayi.Consumes(c.Limit("m")))
 		},
-		"another catalogue's feature":     func(c *mayi.Catalogue) { c.Action("a", "studio", mayi.Write, mayi.Needs(other.Feature("theirs"))) },
-		"another catalogue's limit":       func(c *mayi.Catalogue) { c.Action("a", "studio", mayi.Write, mayi.Consumes(other.Limit("theirs"))) },
+		"a feature only another declares": func(c *mayi.Catalogue) { c.Action("a", "studio", mayi.Write, mayi.Needs(other.Feature("theirs"))) },
+		"a limit only another declares":   func(c *mayi.Catalogue) { c.Action("a", "studio", mayi.Write, mayi.Consumes(other.Limit("theirs"))) },
 		"a feature that was not declared": func(c *mayi.Catalogue) { c.Action("a", "studio", mayi.Write, mayi.Needs(mayi.Feature{})) },
 		"a limit that was not declared":   func(c *mayi.Catalogue) { c.Action("a", "studio", mayi.Write, mayi.Consumes(mayi.Limit{})) },
 	} {

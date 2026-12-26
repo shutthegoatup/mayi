@@ -7,7 +7,8 @@
 // app knows. Package problem refuses a request with the answer.
 //
 // Every zero value is "not known": a zero [Decision] is no answer, never a refusal, and a
-// zero input has not been supplied.
+// zero input has not been supplied. A request is served only when [Decision.Allowed] is
+// true.
 //
 // [mayi specification]: https://github.com/shutthegoatup/mayi/blob/main/spec/README.md
 package mayi

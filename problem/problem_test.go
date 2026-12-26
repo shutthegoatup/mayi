@@ -124,25 +124,37 @@ func TestAProblemMarshalsTheSameHoweverItIsHeld(t *testing.T) {
 	}
 }
 
+// Guard with Allowed: it is false for a refusal and for no answer alike, and Write turns
+// no answer into a 500, so a request is served only on a yes.
 func ExampleWrite() {
-	usage := map[mayi.Limit]mayi.Usage{seats: mayi.Used(5).Of(5)}
-	d, err := mayi.Decide(membersInvite, studio, mayi.Inputs{
+	invite := func(w http.ResponseWriter, in mayi.Inputs) {
+		d, _ := mayi.Decide(membersInvite, studio, in)
+		if !d.Allowed() {
+			problem.Write(w, d)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, "invited")
+	}
+
+	in := mayi.Inputs{
 		Permission: mayi.Permitted,
 		Standing:   mayi.Standing{Stage: "active"},
 		Features:   mayi.Features(sso),
-		Usage:      usage,
-	})
-	if err != nil {
-		panic(err)
+		Usage:      map[mayi.Limit]mayi.Usage{seats: mayi.Used(5).Of(5)},
 	}
-
-	rec := httptest.NewRecorder()
-	if d.Refused() {
-		problem.Write(rec, d)
+	for _, change := range []func(){
+		func() {},
+		func() { in.Usage[seats] = mayi.Used(4).Of(5) },
+		func() { in.Standing = mayi.Standing{} },
+	} {
+		change()
+		rec := httptest.NewRecorder()
+		invite(rec, in)
+		fmt.Println(rec.Code, rec.Body)
 	}
-	fmt.Println(rec.Code, rec.Header().Get("Content-Type"))
-	fmt.Println(rec.Body)
 	// Output:
-	// 403 application/problem+json
-	// {"type":"https://shutthegoatup.com/mayi/problems/quota","title":"Limit reached","status":403,"quota":{"name":"seats","used":5,"hardLimit":5}}
+	// 403 {"type":"https://shutthegoatup.com/mayi/problems/quota","title":"Limit reached","status":403,"quota":{"name":"seats","used":5,"hardLimit":5}}
+	// 201 invited
+	// 500 {"type":"about:blank","title":"Internal Server Error","status":500}
 }

@@ -159,9 +159,12 @@ type Decision struct {
 	used, hardLimit int64
 }
 
+// Allowed reports whether the answer is yes. Serve a request only when it is: it is false
+// for a refusal and for no answer alike.
 func (d Decision) Allowed() bool { return d.state == allowed }
 
-// Refused reports whether the answer is no. It is false when there is no answer.
+// Refused reports whether the answer is no. It is false when there is no answer, so it is
+// for choosing what to show, not for deciding whether to serve.
 func (d Decision) Refused() bool { return d.state == refused }
 
 // Reason is why the check was refused, and empty unless it was.

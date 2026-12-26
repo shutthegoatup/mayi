@@ -81,7 +81,9 @@ func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// Write refuses the request with the problem for d.
+// Write refuses the request with the problem for d. Call it for every decision that is
+// not allowed: a refusal is written as its problem and no answer as a 500, so that a
+// request is served only on a yes.
 func Write(w http.ResponseWriter, d mayi.Decision) {
 	Problem{Decision: d}.ServeHTTP(w, nil)
 }
