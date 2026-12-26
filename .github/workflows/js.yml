@@ -1,9 +1,9 @@
 name: JS
 
+# publish.yml runs this on main, before it releases.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read

@@ -13,8 +13,17 @@ jobs:
     permissions:
       contents: read
 
+  js:
+    uses: ./.github/workflows/js.yml
+    permissions:
+      contents: read
+  adapters:
+    uses: ./.github/workflows/adapters.yml
+    permissions:
+      contents: read
+
   release:
-    needs: ci
+    needs: [ci, js, adapters]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
