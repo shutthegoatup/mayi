@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
@@ -58,13 +59,7 @@ async function noAnswer(check: Promise<Decision>): Promise<NoAnswer> {
 describe("one request for many checks", () => {
   test("twenty-five checks made together are one request, each with its own answer", async () => {
     const { sent, fetch } = server((check) => (Number(check.resource.id) % 2 ? seatsFull : yes));
-    let sessionsRead = 0;
-    const mayi = client(fetch, {
-      subject: () => {
-        sessionsRead++;
-        return u42;
-      },
-    });
+    const mayi = client(fetch);
     const answers = await Promise.all(
       Array.from({ length: 25 }, (_, i) => mayi.check("members.invite", studio(String(i)))),
     );
@@ -72,7 +67,6 @@ describe("one request for many checks", () => {
     await new Promise((done) => setTimeout(done, 5));
 
     assert.equal(sent.length, 1);
-    assert.equal(sessionsRead, 1);
     assert.deepStrictEqual(sent[0]?.subject, u42);
     assert.deepStrictEqual(
       sent[0]?.evaluations.map((e) => e.resource.id),
@@ -255,7 +249,40 @@ describe("no answer", () => {
     assert.equal(error.cause, broken);
   });
 
-  test("the person is whoever is signed in when the request goes", async () => {
+  test("checks made together for two people are a request each, sent as the one it is for", async () => {
+    const session = new AsyncLocalStorage<typeof u42>();
+    const u7 = { type: "user", id: "u_7" };
+    const { sent, fetch } = server();
+    const sentAs: unknown[] = [];
+    const asSession: Fetch = async (url, init) => {
+      sentAs.push(session.getStore());
+      const theirs = JSON.parse(init.body).subject.id === u42.id;
+      const response = await fetch(url, init);
+      return theirs ? response : { status: 200, json: async () => ({ evaluations: [seatsFull] }) };
+    };
+    const mayi = client(asSession, { subject: () => session.getStore() });
+    const ask = () => mayi.check("members.invite", studio("st_9"));
+    const [first, second] = await Promise.all([session.run(u42, ask), session.run(u7, ask)]);
+
+    assert.deepStrictEqual(first, { allowed: true });
+    assert.deepStrictEqual(second, readDecision(seatsFull));
+    assert.deepStrictEqual(sent.map((s) => s.subject), [u42, u7]);
+    assert.deepStrictEqual(sentAs, [u42, u7]);
+  });
+
+  test("a check is for the person signed in when it was made, not when it goes", async () => {
+    const { sent, fetch } = server();
+    const person = { ...u42 };
+    const mayi = client(fetch, { subject: () => person });
+    const first = mayi.check("members.invite", studio("st_9"));
+    person.id = "u_7"; // The same object, changed in place.
+    await first;
+    await mayi.check("members.invite", studio("st_9"));
+
+    assert.deepStrictEqual(sent.map((s) => s.subject), [u42, { type: "user", id: "u_7" }]);
+  });
+
+  test("the person is whoever is signed in when the check is made", async () => {
     const { sent, fetch } = server();
     let person = u42;
     const mayi = client(fetch, { subject: () => person });

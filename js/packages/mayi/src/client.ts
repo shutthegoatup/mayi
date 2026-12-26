@@ -53,8 +53,8 @@ export interface Client<C extends Catalogue> {
   /** The signed-in person, as the options' `subject` gives them now. */
   subject(): Subject | undefined;
   /**
-   * Asks whether the signed-in person may do the action to the resource. Checks made in
-   * the same turn of the event loop go to the server as one request.
+   * Asks whether the person signed in now may do the action to the resource. Checks made
+   * for them in the same turn of the event loop go to the server as one request.
    *
    * The promise rejects with {@link NoAnswer} when there is no answer, so that what is
    * neither yes nor no is never read as either. An action the catalogue does not hold,
@@ -69,6 +69,12 @@ interface Waiting {
   readonly waiters: { resolve(decision: Decision): void; reject(error: unknown): void }[];
 }
 
+/** One person's checks, by what each asks. */
+interface Batch {
+  readonly subject: Subject;
+  readonly checks: Map<string, Waiting>;
+}
+
 export function createClient<const C extends Catalogue>(options: ClientOptions<C>): Client<C> {
   const { catalogue, url } = options;
   const max = options.maxEvaluations ?? 100;
@@ -78,7 +84,7 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
   // Looked up when used, so that a fetch the app replaces later is the one called.
   const send: Fetch = options.fetch ?? ((to, init) => globalThis.fetch(to, init));
 
-  let waiting = new Map<string, Waiting>();
+  const batches = new Map<string, Batch>();
 
   function settle(
     asked: readonly Waiting[],
@@ -100,7 +106,7 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
-          subject: { type: subject.type, id: subject.id },
+          subject,
           evaluations: asked.map(({ action, resource }) => ({ action: { name: action }, resource })),
         }),
       });
@@ -112,17 +118,22 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
     }
   }
 
-  function flush(): void {
-    const asked = [...waiting.values()];
-    waiting = new Map();
-    let subject: Subject | undefined;
-    try {
-      subject = options.subject();
-      if (!subject) throw new Error("mayi: nobody is signed in");
-    } catch (cause) {
-      settle(asked, [], cause);
-      return;
+  // Each person has a batch and a request of their own: on a server, checks made in one turn
+  // may be for several, and an answer for one is never given to another.
+  function batchFor({ type, id }: Subject): Batch {
+    const key = JSON.stringify([type, id]);
+    let batch = batches.get(key);
+    if (!batch) {
+      batch = { subject: { type, id }, checks: new Map() };
+      batches.set(key, batch);
+      setTimeout(flush, 0, key, batch);
     }
+    return batch;
+  }
+
+  function flush(key: string, { subject, checks }: Batch): void {
+    batches.delete(key);
+    const asked = [...checks.values()];
     // A request that fails takes only its own checks' answers with it.
     for (let from = 0; from < asked.length; from += max) {
       void ask(subject, asked.slice(from, from + max));
@@ -144,13 +155,20 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
       if (typeof resource.id !== "string" || resource.id === "") {
         return Promise.reject(new TypeError(`mayi: the ${type} that ${action} is done to has no id`));
       }
+      let batch: Batch;
+      try {
+        const subject = options.subject();
+        if (!subject) throw new Error("mayi: nobody is signed in");
+        batch = batchFor(subject);
+      } catch (cause) {
+        return Promise.reject(new NoAnswer(`mayi: no answer to ${action}`, { cause }));
+      }
       return new Promise<Decision>((resolve, reject) => {
         const key = JSON.stringify([action, resource.type, resource.id]);
-        let check = waiting.get(key);
+        let check = batch.checks.get(key);
         if (!check) {
-          if (waiting.size === 0) setTimeout(flush, 0);
           check = { action, resource: { type: resource.type, id: resource.id }, waiters: [] };
-          waiting.set(key, check);
+          batch.checks.set(key, check);
         }
         check.waiters.push({ resolve, reject });
       });
