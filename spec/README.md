@@ -59,8 +59,9 @@ report it.
 1.2. Several checks are one AuthZEN Access Evaluations request ([§7][authzen]). Sent
 without `options`, it has AuthZEN's default semantic, `execute_all`: every check is
 answered, in the order asked. A decision point MUST support it. AuthZEN's other two
-semantics are optional, as its [certification scenario][authzen-cert] has it: a decision
-point MUST answer 400 to a semantic it does not support and MUST NOT fall back to another.
+semantics are optional, as the working group's [certification scenario][authzen-cert] has
+it: a decision point MUST answer 400 to a semantic it does not support and MUST NOT fall
+back to another.
 A mayi client asks with the default, because section 6 reads an answer to every check.
 
 1.3. Everything else is as AuthZEN says. In particular a request without a required
@@ -320,10 +321,10 @@ Producers MUST pass every `decide` case. Readers MUST pass every `read` case. A 
 point a browser calls MUST pass every `request` case. A change to this specification lands
 with the cases that show it.
 
-What a decision point takes from AuthZEN is tested by OpenID's
-[certification scenario][authzen-cert] for AuthZEN, at its Basic Core and Batch Core
-levels. That scenario asks about several people, so it is run with a trusted caller,
-without the rules of section 4.
+What a decision point takes from AuthZEN is tested by the AuthZEN working group's
+[certification scenario][authzen-cert], at its Basic Core and Batch Core levels. That
+scenario asks about several people, so it is run with a trusted caller, without the rules
+of section 4.
 
 ## 8. Versioning
 
@@ -337,7 +338,10 @@ the version. The problem type URIs carry none.
 - [AuthZEN 1.0][authzen]: the request and the decision. AuthZEN leaves `context` to the
   implementation. Its examples carry a `reason` there ("MAY provide a reason code in the
   context", §7.1.2.1) and an `error` for an evaluation that failed (§7.2.1); mayi fixes
-  what both hold.
+  what both hold. The working group's draft
+  [Access Request and Approval Profile][authzen-arap] defines `context.reason` the same
+  way: a machine-readable reason code for a denial, informational when it is not
+  recognised.
 - [RFC 9457] and [RFC 9110]: the problem and its status.
 - [RFC 9425]: `name`, `used` and `hardLimit`. [RFC 8620]: the range of a count.
 - [Kill Bill's blocking states][killbill]: the blocks `entitlement`, `change` and
@@ -346,7 +350,8 @@ the version. The problem type URIs carry none.
 The four reasons, their order and the three fact objects are mayi's own.
 
 [authzen]: https://openid.net/specs/authorization-api-1_0.html
-[authzen-cert]: https://github.com/openid/authzen/blob/HEAD/certification/authorization-api-1_0-scenario.md
+[authzen-cert]: https://github.com/openid/authzen/blob/7a205fd2c7be7c977db524bfe79175529002d88a/certification/authorization-api-1_0-scenario.md
+[authzen-arap]: https://github.com/openid/authzen/blob/83147c0009a4a609ad11ea5c1077ff86291eef86/profiles/authzen-access-request-approval/authzen-access-request-approval-profile-1_0.md
 [RFC 9457]: https://www.rfc-editor.org/rfc/rfc9457
 [RFC 9110]: https://www.rfc-editor.org/rfc/rfc9110
 [rfc9110-403]: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4
