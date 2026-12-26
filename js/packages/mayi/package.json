@@ -1,6 +1,6 @@
 {
   "name": "@shutthegoatup/mayi",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "private": true,
   "description": "Reads mayi decisions and problems: may I, and if not, why.",
   "license": "MIT",

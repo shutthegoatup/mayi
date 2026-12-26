@@ -265,7 +265,7 @@ func TestAnOutageLeavesOnlyTheChecksThatNeedItWithoutAnAnswer(t *testing.T) {
 		"standing":    {yes, noAnswer, noAnswer, noAnswer, rbac, rbac},
 		"features":    {yes, yes, noAnswer, yes, rbac, rbac},
 		"usage":       {yes, yes, yes, noAnswer, rbac, rbac},
-		"permissions": {noAnswer, noAnswer, noAnswer, noAnswer, noAnswer, rbac},
+		"permissions": {noAnswer, noAnswer, noAnswer, noAnswer, noAnswer, noAnswer},
 		"tenants":     {noAnswer, noAnswer, noAnswer, noAnswer, noAnswer, noAnswer},
 	} {
 		t.Run(source, func(t *testing.T) {
@@ -321,10 +321,45 @@ func TestAResourceThatCannotBeFoundIsNotPermitted(t *testing.T) {
 		t.Fatalf("a missing resource reads %v and a forbidden one %v: a client can tell them apart", got[0], got[1])
 	}
 	wantWritten(t, got, rbac, rbac)
-	for _, q := range w.askedQueries {
-		if q.Resource == missing {
-			t.Fatal("permissions were asked about a resource that was not found")
+}
+
+// A client that could tell the two apart while the permissions source is down would learn
+// which resources exist, whether it asks about them together or alone.
+func TestAnOutageDoesNotSayWhichResourcesExist(t *testing.T) {
+	for _, resources := range [][]mayi.Resource{{missing}, {studio2}, {missing, studio2}} {
+		w := newWorld()
+		w.down["permissions"] = errors.New("away")
+		var queries []mayi.Query
+		var want []string
+		for _, r := range resources {
+			queries, want = append(queries, ask(bob, membersInvite, r)), append(want, noAnswer)
 		}
+		got, err := w.checker().CheckAll(context.Background(), queries)
+		if err == nil {
+			t.Error("the outage was not reported")
+		}
+		wantWritten(t, got, want...)
+	}
+}
+
+func TestNobodyIsPermittedAnythingOnAResourceThatCannotBeFound(t *testing.T) {
+	for _, tc := range []struct {
+		answer mayi.Permission
+		err    error
+		want   string
+	}{
+		{mayi.Permitted, nil, rbac},
+		{mayi.NotPermitted, nil, rbac},
+		{0, nil, rbac},
+		{mayi.Permitted, errors.New("some are away"), rbac},
+		{0, errors.New("some are away"), noAnswer},
+	} {
+		src := newWorld().sources()
+		src.Permissions = func(context.Context, []mayi.Located) ([]mayi.Permission, error) {
+			return []mayi.Permission{tc.answer}, tc.err
+		}
+		got, _ := mayi.New(cat, src).CheckAll(context.Background(), []mayi.Query{ask(alice, membersInvite, missing)})
+		wantWritten(t, got, tc.want)
 	}
 }
 
@@ -550,11 +585,8 @@ func TestCheckAllDecidesAsDecideDoes(t *testing.T) {
 			tenant := w.tenants[q.Resource]
 			in := mayi.Inputs{}
 			switch {
-			case w.down["tenants"] != nil:
-			case tenant == "":
-				in.Permission = mayi.NotPermitted
-			case w.down["permissions"] != nil:
-			case w.denied[q]:
+			case w.down["tenants"] != nil, w.down["permissions"] != nil:
+			case tenant == "", w.denied[q]:
 				in.Permission = mayi.NotPermitted
 			default:
 				in.Permission = mayi.Permitted
