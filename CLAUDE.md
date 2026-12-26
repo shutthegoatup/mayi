@@ -19,10 +19,14 @@ README.md says what is here; spec/README.md is the specification.
   the code that passes it.
 - The root Go module uses the standard library only. Anything that needs a dependency is
   its own module.
-- Nothing is tagged or published by a push or a merge. A release is made when asked for.
-- The npm packages share one version. To publish it, start the `Publish npm packages`
-  workflow on `main`: npm trusts it, so there is no token. A package's first version is
-  published by hand, because npm trusts nothing for a package it does not have.
+- Merging is releasing. A merge that changes what a module or an npm package ships is
+  released once CI passes on `main`: one version for all of them, as the tags `v…` and
+  `adapters/<name>/v…`, a GitHub release and the npm packages. A release cannot be undone.
+- Versions are `0.1.0-alpha.N` for now. The `version` in each `package.json` is not kept up:
+  the release sets it.
+- npm trusts `publish.yml` in the `npm` environment, so there is no token, and renaming
+  either stops releases. A new package's first version is published by hand, because npm
+  trusts nothing for a package it does not have.
 - An adapter's `replace` of the root module is for work here: a module that requires the
-  adapter does not see it. So a release tags the root first, then makes each adapter
-  require that version, then tags the adapter as `adapters/<name>/v…`.
+  adapter does not see it. So the release tags the adapter on a commit of its own, off
+  `main`, that requires the root's new version.
