@@ -34,7 +34,7 @@ It adds four values of `context.reason`, three small fact objects, and four
   - [`@shutthegoatup/mayi-react`](js/packages/mayi-react/README.md) shows part of a page
     if the person may do something, and otherwise why not: `<MayI>` and `useMayI`.
 
-Status: draft, with no release. The Go module passes the specification's `decide` and
+Status: alpha. Anything may change before 0.1.0. The Go module passes the specification's `decide` and
 `request` cases. Its tests also put the requests of the AuthZEN working group's
 certification scenario (Basic Core, Batch Core and Discovery) to a server for trusted
 callers, which answers them as the scenario expects; no certification harness has been
