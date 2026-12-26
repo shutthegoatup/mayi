@@ -8,7 +8,7 @@ require (
 	github.com/openfga/api/proto v0.0.0-20260319214821-f153694bfc20
 	github.com/openfga/language/pkg/go v0.3.2
 	github.com/openfga/openfga v1.23.1
-	github.com/shutthegoatup/mayi v0.0.0-00010101000000-000000000000
+	github.com/shutthegoatup/mayi v0.1.0-alpha.1
 )
 
 require (
