@@ -23,6 +23,9 @@ It adds four values of `context.reason`, three small fact objects, and four
   - package `authzen`, which serves the checker at AuthZEN's two evaluation endpoints and
     its metadata document;
   - package `problem`, which refuses a request with the answer.
+- Adapters in `adapters/`, each a Go module of its own:
+  - `billing` takes a tenant's standing from the
+    [billing](https://github.com/shutthegoatup/billing) library.
 
 Status: draft, with no release. The Go module passes the specification's `decide` and
 `request` cases. Its tests also put the requests of the AuthZEN working group's
