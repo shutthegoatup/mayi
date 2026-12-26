@@ -1,0 +1,45 @@
+name: Adapters
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=github-releases depName=golangci/golangci-lint
+  GOLANGCI_LINT_VERSION: v2.16.0
+  # renovate: datasource=go depName=golang.org/x/vuln
+  GOVULNCHECK_VERSION: v1.11.0
+
+jobs:
+  # Each adapter is a module of its own, which ./... in the root does not reach.
+  adapter:
+    strategy:
+      fail-fast: false
+      matrix:
+        adapter: [openfga]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: adapters/${{ matrix.adapter }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          # The root's, which names a minor version: an adapter's may name a patch release
+          # and get it without the security fixes since.
+          go-version-file: go.mod
+          check-latest: true
+          cache-dependency-path: adapters/${{ matrix.adapter }}/go.sum
+      - run: go vet ./...
+      - run: go mod tidy -diff
+      - run: go test -race -shuffle=on -cover ./...
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          working-directory: adapters/${{ matrix.adapter }}
+      - run: go run golang.org/x/vuln/cmd/govulncheck@"$GOVULNCHECK_VERSION" ./...

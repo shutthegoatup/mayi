@@ -1,0 +1,27 @@
+model
+  schema 1.1
+
+type user
+
+type studio
+  relations
+    define owner: [user]
+    define admin: [user] or owner
+    define can_invite: admin
+
+type workspace
+  relations
+    define studio: [studio]
+    define editor: [user, user:*, workspace#editor] or admin from studio
+
+type folder
+  relations
+    define workspace: [workspace]
+    define parent: [folder]
+    define editor: editor from workspace or editor from parent
+
+type project
+  relations
+    define workspace: [workspace]
+    define folder: [folder]
+    define can_update: editor from workspace or editor from folder
