@@ -172,7 +172,7 @@ if (!d.allowed) throw new HttpError(403, "Forbidden");
 It rejects with `NoAnswer` after asking once. On a TanStack Query without `query`,
 `ensureQueryData` takes the same options.
 
-Status: draft, not published.
+Status: alpha. Anything may change before 0.1.0.
 
 ## Working on it
 

@@ -19,7 +19,10 @@ README.md says what is here; spec/README.md is the specification.
   the code that passes it.
 - The root Go module uses the standard library only. Anything that needs a dependency is
   its own module.
-- CI tags and publishes nothing. A release is made by hand, when asked for.
+- Nothing is tagged or published by a push or a merge. A release is made when asked for.
+- The npm packages share one version. To publish it, start the `Publish npm packages`
+  workflow on `main`: npm trusts it, so there is no token. A package's first version is
+  published by hand, because npm trusts nothing for a package it does not have.
 - An adapter's `replace` of the root module is for work here: a module that requires the
   adapter does not see it. So a release tags the root first, then makes each adapter
   require that version, then tags the adapter as `adapters/<name>/v…`.
