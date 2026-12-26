@@ -36,13 +36,16 @@ type Located struct {
 // never a refusal.
 type Sources struct {
 	// Tenants finds the tenant each resource belongs to, in the order asked, and gives ""
-	// for a resource it cannot find. Such a resource is answered as not permitted, so that
-	// a refusal does not say whether it exists.
+	// for a resource it cannot find. Such a resource is never permitted.
 	Tenants func(ctx context.Context, resources []Resource) ([]Tenant, error)
 
 	// Permissions says whether each subject may do its action to its resource, in the
 	// order asked. It may give answers and an error together: a zero Permission is a
 	// query the error left unanswered.
+	//
+	// It is asked about a resource with no tenant as about any other, so that when it
+	// fails, the answers do not say which resources exist. Permitted is then taken as
+	// NotPermitted, and so is a zero Permission that comes with no error.
 	Permissions func(ctx context.Context, queries []Located) ([]Permission, error)
 
 	// Standing is where the tenant's billing stands. It is needed unless every action is
@@ -220,9 +223,9 @@ func (c *Checker) tenants(ctx context.Context, queries []Query, live []int) (map
 	return tenants, nil
 }
 
-// permissions asks once for the distinct live queries whose resource has a tenant. A
-// resource with none was not found, which is answered as not permitted. A nil tenants map
-// means the tenants are not known, and then neither is any permission.
+// permissions asks once for the distinct live queries. A resource with no tenant was not
+// found, and nobody is permitted anything on it. A nil tenants map means the tenants are not
+// known, and then neither is any permission.
 func (c *Checker) permissions(ctx context.Context, queries []Query, live []int, tenants map[Resource]Tenant) (map[Query]Permission, error) {
 	permissions := map[Query]Permission{}
 	if tenants == nil {
@@ -235,11 +238,7 @@ func (c *Checker) permissions(ctx context.Context, queries []Query, live []int, 
 			continue
 		}
 		permissions[q] = 0
-		if t := tenants[q.Resource]; t == "" {
-			permissions[q] = NotPermitted
-		} else {
-			asked = append(asked, Located{Query: q, Tenant: t})
-		}
+		asked = append(asked, Located{Query: q, Tenant: tenants[q.Resource]})
 	}
 	if len(asked) == 0 {
 		return permissions, nil
@@ -252,6 +251,9 @@ func (c *Checker) permissions(ctx context.Context, queries []Query, live []int, 
 		answers = nil
 	}
 	for i, answer := range answers {
+		if asked[i].Tenant == "" && (answer == Permitted || err == nil) {
+			answer = NotPermitted
+		}
 		permissions[asked[i].Query] = answer
 	}
 	if err != nil {

@@ -122,7 +122,8 @@ URL or message copy, in a fact object or beside it. The app turns the reason int
 in its own words.
 
 2.5. A decision point MUST NOT reveal whether a resource exists. One it cannot find is
-answered `rbac`.
+answered as one the person has no permission on: `rbac`, or no answer (2.6) while the
+decision point cannot tell what people are permitted.
 
 2.6. **No answer.** When a decision point cannot answer a check, it MUST answer that check
 `decision: false` with a `context.error` object and no `reason` or facts, as AuthZEN's
@@ -221,7 +222,8 @@ catalogue share a name. `access` is one of:
 
 - `permitted`: whether the person may do the action to the resource. It comes from the
   app's own roles or from an engine such as OpenFGA, and is `false` for a resource that
-  cannot be found (2.5). mayi defines no permission model.
+  cannot be found (2.5). While whatever it comes from cannot answer, it is missing, and
+  for a resource that cannot be found as for any other. mayi defines no permission model.
 - `standing`: the `stage` the tenant's billing is in, and `blocks`, what it blocks now. A
   tenant in good standing has a stage and no blocks.
 - `features`: the features the tenant's plan includes.
