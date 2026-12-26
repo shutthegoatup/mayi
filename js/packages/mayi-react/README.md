@@ -109,7 +109,8 @@ reached, and while nobody is signed in. That is neither yes nor no. `useMayI` gi
 ([the specification](../../../spec/README.md), section 6.5).
 
 - A check with no answer is asked again up to three times, as TanStack Query retries by
-  default. Nothing is asked while nobody is signed in.
+  default. Nothing is asked while nobody is signed in, and a check asked for someone who
+  has since signed out is not asked again as them.
 - An answer the page already has stays until a newer one comes. Asking again and getting
   no answer does not take it away.
 - A check the page wrote wrongly is not "no answer": a resource with no id, a `<MayI>`
@@ -142,9 +143,16 @@ was asked for.
 A check reads who is signed in when it renders, and it renders whenever its provider
 does. So put the provider where it renders again when the person changes: every check
 below it then asks for the new person, and shows none of the last one's answers
-meanwhile. A check that has not rendered since keeps what it showed until it does. To
-drop the last person's answers at once, call
-`queryClient.removeQueries({ queryKey: queries.all })` when they sign out.
+meanwhile.
+
+Where the provider would not render again, call
+`queryClient.resetQueries({ queryKey: queries.all })` when the person changes. It drops
+the last person's answers, and every check that showed one asks for whoever is signed in
+now, or hides if nobody is. Without it such a check keeps showing the last person's
+answer. `removeQueries` drops the answers too, but does not change what a check shows.
+
+A check that was rendered while nobody was signed in has no answer to drop: it asks only
+when it renders again.
 
 ## Outside React
 

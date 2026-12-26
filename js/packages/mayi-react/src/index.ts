@@ -72,6 +72,9 @@ export interface Bindings<C extends Catalogue, Default extends string> {
   };
 }
 
+/** No answer, because the check was asked for someone who is no longer signed in. */
+class PersonChanged extends NoAnswer {}
+
 interface Provided {
   readonly resource: Resource;
   readonly refused: RefusedWith;
@@ -120,7 +123,7 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
   function stillSignedIn(subject: Subject | undefined, action: string): void {
     const now = untyped.subject();
     if (now?.type !== subject?.type || now?.id !== subject?.id) {
-      throw new NoAnswer(`mayi: no answer to ${action}: the signed-in person changed`);
+      throw new PersonChanged(`mayi: no answer to ${action}: the signed-in person changed`);
     }
   }
 
@@ -129,8 +132,11 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
       ...query(action, resource),
       enabled: untyped.subject() !== undefined,
       // No answer may pass, so it is asked again as often as TanStack Query retries by
-      // default. Any other error is a check the page wrote wrongly, which fails at once.
-      retry: (failures, error) => error instanceof NoAnswer && failures < 3,
+      // default. A check the page wrote wrongly fails at once. So does one asked for
+      // someone who has signed out: its error is what renders the check again, to ask
+      // for whoever is signed in now.
+      retry: (failures, error) =>
+        error instanceof NoAnswer && !(error instanceof PersonChanged) && failures < 3,
       throwOnError: (error) => !(error instanceof NoAnswer),
     }).data;
   }

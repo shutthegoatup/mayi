@@ -114,6 +114,12 @@ const answered = () =>
     await vi.runAllTimersAsync();
   });
 
+// Runs the page on for less time than a retry waits.
+const soon = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+
 const shown = () => [...document.querySelectorAll("p")].map((p) => p.textContent);
 
 beforeEach(() => {
@@ -429,7 +435,7 @@ describe("when the signed-in person changes", () => {
     expect(a.sent.map((request) => request.subject)).toEqual([u42, u7]);
   });
 
-  test("a page that has not rendered since asks for the new person once its answers are asked for again", async () => {
+  test("a page that has not rendered since asks for the new person at once when its answers are asked for again", async () => {
     let who = u42;
     const a = page({ answer: () => (who === u42 ? yes : notTheirs), who: () => who });
     const Page = memo(memoized(a));
@@ -439,11 +445,65 @@ describe("when the signed-in person changes", () => {
 
     who = u7;
     void a.queryClient.invalidateQueries({ queryKey: a.queries.all });
-    await answered();
+    await soon();
 
     expect(shown()).toEqual(["ask an owner"]);
     expect(a.sent.map((request) => request.subject)).toEqual([u42, u7]);
     expect(a.queryClient.getQueryData(last)).toEqual({ allowed: true });
+  });
+
+  test.each([
+    { what: "asks for the next person", next: u7, shows: ["ask an owner"], asked: [u42, u7] },
+    { what: "hides what it showed once nobody is signed in", next: undefined, shows: [], asked: [u42] },
+  ])("resetting the answers drops the last person's, and a page that has not rendered since $what", async ({
+    next,
+    shows,
+    asked,
+  }) => {
+    let who: Subject | undefined = u42;
+    const a = page({ answer: () => (who === u42 ? yes : notTheirs), who: () => who });
+    const Page = memo(memoized(a));
+    a.show(<Page />);
+    await answered();
+    const last = a.queries.check("members.invite", studio).queryKey;
+
+    who = next;
+    void a.queryClient.resetQueries({ queryKey: a.queries.all });
+    await soon();
+
+    expect(shown()).toEqual(shows);
+    expect(a.sent.map((request) => request.subject)).toEqual(asked);
+    expect(a.queryClient.getQueryData(last)).toBeUndefined();
+  });
+
+  test("an answer that comes back after it is not shown, and the check asks for the new person at once", async () => {
+    let who = u42;
+    const a = page({
+      answer: () => {
+        const theirs = who === u42 ? yes : notTheirs;
+        who = u7;
+        return theirs;
+      },
+      who: () => who,
+    });
+    const Page = memo(memoized(a));
+    a.show(<Page />);
+    await soon();
+
+    expect(shown()).toEqual(["ask an owner"]);
+    expect(a.sent.map((request) => request.subject)).toEqual([u42, u7]);
+  });
+
+  test("a check that goes to the server as the next person is no answer for the last", async () => {
+    let who = u42;
+    const { queries, sent } = page({ answer: () => notTheirs, who: () => who });
+    const lost = expect(queries.check("plan.change", studio).queryFn()).rejects.toBeInstanceOf(NoAnswer);
+
+    who = u7;
+    await vi.runAllTimersAsync();
+
+    await lost;
+    expect(sent.map((request) => request.subject)).toEqual([u7]);
   });
 
   test("an answer that comes back after it is kept for nobody, and is not asked for again as someone else", async () => {
