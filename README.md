@@ -20,6 +20,8 @@ It adds four values of `context.reason`, three small fact objects, and four
     client's action names are its server's;
   - a checker (`mayi.New`) that answers one check or many from the app's own sources,
     asking each source once for each tenant however many checks there are;
+  - package `overdue`, which works out a tenant's billing standing from how long it has
+    owed: stages after an unpaid due date, and waivers that end;
   - package `authzen`, which serves the checker at AuthZEN's two evaluation endpoints and
     its metadata document;
   - package `problem`, which refuses a request with the answer.
