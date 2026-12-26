@@ -13,8 +13,17 @@ jobs:
     permissions:
       contents: read
 
+  js:
+    uses: ./.github/workflows/js.yml
+    permissions:
+      contents: read
+  adapters:
+    uses: ./.github/workflows/adapters.yml
+    permissions:
+      contents: read
+
   release:
-    needs: ci
+    needs: [ci, js, adapters]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
@@ -43,7 +52,7 @@ jobs:
           VERSION: ${{ steps.next.outputs.version }}
         run: |
           gh release view "$VERSION" > /dev/null 2>&1 ||
-            gh release create "$VERSION" --target "$GITHUB_SHA" --prerelease --generate-notes
+            gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.next.outputs.version != ''
@@ -82,10 +91,10 @@ jobs:
           VERSION: ${{ steps.next.outputs.version }}
         run: |
           npm ci
-          npm version "${VERSION#v}" --workspaces --no-git-tag-version --allow-same-version
+          npm version "${VERSION#v}" --workspaces --no-workspaces-update --no-git-tag-version
+          npm pkg set "peerDependencies[@shutthegoatup/mayi]=^${VERSION#v}" --workspace packages/mayi-react
           for package in packages/mayi packages/mayi-react; do
             name=$(node -p "require('./$package/package.json').name")
             if [ -n "$(npm view "$name@${VERSION#v}" version 2> /dev/null)" ]; then continue; fi
-            # npm wants a prerelease's tag named. It is latest while there is no stable version.
-            npm publish --workspace "$package" --tag latest
+            npm publish --workspace "$package"
           done
