@@ -22,8 +22,9 @@ README.md says what is here; spec/README.md is the specification.
 - Merging is releasing. A merge that changes what a module or an npm package ships is
   released once CI passes on `main`: one version for all of them, as the tags `v…` and
   `adapters/<name>/v…`, a GitHub release and the npm packages. A release cannot be undone.
-- Versions are `0.1.0-alpha.N` for now. The `version` in each `package.json` is not kept up:
-  the release sets it.
+- A pull request's title decides the version: `feat` or a breaking change (`!`) is a minor
+  one, anything else a patch. The `version` in each `package.json` stays `0.0.0`, and the
+  release sets it, with `mayi-react` asking for the `mayi` it is released with.
 - npm trusts `publish.yml` in the `npm` environment, so there is no token, and renaming
   either stops releases. A new package's first version is published by hand, because npm
   trusts nothing for a package it does not have.
