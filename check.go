@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Subject is who is asking.
@@ -204,7 +205,8 @@ func (c *Checker) tenants(ctx context.Context, queries []Query, live []int) (map
 	if len(resources) == 0 {
 		return nil, nil
 	}
-	found, err := c.src.Tenants(ctx, resources)
+	// A copy, since the source may reorder what it is given and the answers go by place.
+	found, err := c.src.Tenants(ctx, slices.Clone(resources))
 	if err == nil && len(found) != len(resources) {
 		err = fmt.Errorf("it answered for %d of %d resources", len(found), len(resources))
 	}
@@ -242,7 +244,7 @@ func (c *Checker) permissions(ctx context.Context, queries []Query, live []int, 
 	if len(asked) == 0 {
 		return permissions, nil
 	}
-	answers, err := c.src.Permissions(ctx, asked)
+	answers, err := c.src.Permissions(ctx, slices.Clone(asked))
 	if len(answers) != len(asked) {
 		if err == nil {
 			err = fmt.Errorf("it answered %d of %d queries", len(answers), len(asked))

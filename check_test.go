@@ -635,3 +635,33 @@ func ExampleChecker_Check() {
 	// refused: quota (seats, 5 of 5) <nil>
 	// refused: rbac <nil>
 }
+
+// A source may sort what it is given, such as to query in order, and still answer in the
+// order asked.
+func TestASourceMayReorderWhatItIsGiven(t *testing.T) {
+	w := newWorld()
+	w.standing["st_2"] = readOnly
+	src := w.sources()
+	tenants, permissions := src.Tenants, src.Permissions
+	src.Tenants = func(ctx context.Context, resources []mayi.Resource) ([]mayi.Tenant, error) {
+		answers, err := tenants(ctx, resources)
+		slices.Reverse(resources)
+		return answers, err
+	}
+	src.Permissions = func(ctx context.Context, queries []mayi.Located) ([]mayi.Permission, error) {
+		answers, err := permissions(ctx, queries)
+		slices.Reverse(queries)
+		return answers, err
+	}
+	decisions, err := mayi.New(cat, src).CheckAll(context.Background(), []mayi.Query{
+		{Subject: alice, Action: membersInvite, Resource: studio1},
+		{Subject: alice, Action: membersInvite, Resource: studio2},
+		{Subject: bob, Action: membersInvite, Resource: studio2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !decisions[0].Allowed() || decisions[1].Reason() != mayi.ReasonStanding || decisions[2].Reason() != mayi.ReasonRBAC {
+		t.Errorf("got %v, want allowed, refused by standing and refused by rbac", decisions)
+	}
+}
