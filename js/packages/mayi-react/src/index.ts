@@ -37,8 +37,8 @@ export type MayIProps<C extends Catalogue, Default extends string, A extends key
   /** Shown when the answer is yes. */
   readonly children?: ReactNode;
 } & { readonly [R in Reason]?: Shown<R> } & (C[A] extends Default
-    ? { readonly on?: Resource<C[A]> }
-    : { readonly on: Resource<C[A]> });
+    ? { readonly on?: Resource<C[A]> | undefined }
+    : { readonly on: Resource<C[A]> | undefined });
 
 /** A check as TanStack Query options: what the hook reads, and what a loader can ask ahead. */
 export interface CheckQuery {
@@ -66,7 +66,7 @@ export interface Bindings<C extends Catalogue, Default extends string> {
    */
   useMayI<A extends keyof C & string>(
     action: A,
-    ...on: C[A] extends Default ? [resource?: Resource<C[A]>] : [resource: Resource<C[A]>]
+    ...on: C[A] extends Default ? [resource?: Resource<C[A]> | undefined] : [resource: Resource<C[A]> | undefined]
   ): Decision | undefined;
   readonly queries: {
     /** The key every answer is cached under: invalidate it when the answers may have changed. */
@@ -158,7 +158,7 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
   }
 
   function MayI(
-    props: { readonly do: string; readonly on?: Resource; readonly children?: ReactNode } & {
+    props: { readonly do: string; readonly on?: Resource | undefined; readonly children?: ReactNode } & {
       readonly [R in Reason]?: Shown<R>;
     },
   ): ReactNode {
@@ -181,7 +181,7 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
     }
   }
 
-  function useMayI(action: string, ...on: [resource?: Resource]): Decision | undefined {
+  function useMayI(action: string, ...on: [resource?: Resource | undefined]): Decision | undefined {
     const provided = useContext(Context);
     if (on.length === 0 && !provided) {
       throw new Error(`mayi: ${action} names no resource and has no <MayIProvider> above it`);

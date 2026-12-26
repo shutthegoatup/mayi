@@ -478,6 +478,25 @@ func TestTheRequestIDIsReturnedOnEveryAnswer(t *testing.T) {
 	}
 }
 
+func TestAnAppWritesTheErrorsItsOwnWay(t *testing.T) {
+	server := authzen.NewServer(newApp().checker(), session(u42), authzen.OnError(
+		func(w http.ResponseWriter, r *http.Request, status int, message string) {
+			w.WriteHeader(status)
+			fmt.Fprintf(w, "%s %d: %s", r.Method, status, message)
+		}))
+	for body, want := range map[string]string{
+		`{`: "POST 400: ",
+		strings.Replace(invite, "u_42", "u_7", 1): "POST 403: a request may ask only about the authenticated person",
+	} {
+		if w := post(server.Evaluation(), body); !strings.HasPrefix(w.Body.String(), want) || w.Header().Get("Content-Type") != "" {
+			t.Errorf("answered %q as %q, want %q", w.Body, w.Header().Get("Content-Type"), want)
+		}
+	}
+	if w := post(server.Evaluation(), invite); w.Body.String() != `{"decision":true}` {
+		t.Errorf("an answer went through it: %s", w.Body)
+	}
+}
+
 // A source that is down is the server's to hear of and not the client's: the client is
 // told only that there is no answer.
 func TestWhatASourceSaidStaysOnTheServer(t *testing.T) {
