@@ -1,6 +1,6 @@
 {
   "name": "@shutthegoatup/mayi-react",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "Shows a page what the signed-in person may do and, when they may not, why.",
   "license": "MIT",
   "repository": {
