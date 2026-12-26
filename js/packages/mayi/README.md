@@ -1,7 +1,56 @@
 # @shutthegoatup/mayi
 
-Reads [mayi](https://github.com/shutthegoatup/mayi) answers in TypeScript: may I, and if
-not, why. It has no dependencies.
+Asks a [mayi](https://github.com/shutthegoatup/mayi) server whether the signed-in person
+may do something, and reads its answers: may I, and if not, why. It has no dependencies.
+
+## Asking
+
+```ts
+import { createClient } from "@shutthegoatup/mayi";
+import { catalogue } from "./mayi.gen.ts"; // { "members.invite": "studio", … } as const
+
+export const mayi = createClient({
+  catalogue,
+  url: "/access/v1/evaluations",
+  subject: () => (me ? { type: "user", id: me.id } : undefined),
+});
+
+const d = await mayi.check("members.invite", { type: "studio", id: studioId });
+if (!d.allowed) return forbidden(d);
+```
+
+- **One request.** Checks made in the same turn of the event loop go to the server
+  together, however many there are and wherever on the page they are made. The same check
+  asked twice is sent once. More than `maxEvaluations` checks (100, the server's default
+  limit) go as several requests, and one that fails takes only its own answers with it.
+- **Names the compiler knows.** The catalogue is each action the server declares and the
+  type of resource it is done to; generate it from the server's own so the two stay the
+  same. An action is a name in it and its resource is of that type, or the call does not
+  compile.
+- **No answer is not a no.** The promise rejects with `NoAnswer` when the server cannot
+  say, cannot be reached, answers anything but 200, or nobody is signed in. A decision
+  that resolves is a yes or a no, so `if (!d.allowed)` is a safe guard.
+- **The person is the session's.** `subject` names the signed-in person exactly as the
+  server's session does; the server refuses a request about anyone else. It is called
+  when a request goes, so it follows a sign-in or sign-out.
+- **The app's own `fetch`.** Pass `fetch` to send the request the way the app's API calls
+  are sent, with its credentials and its timeout. The client sets neither.
+
+## A refusal from the API
+
+The server decides again when the request is made, and refuses with a problem that
+carries the same reason and facts:
+
+```ts
+import { refusalIn } from "@shutthegoatup/mayi";
+
+const refusal = await refusalIn(response); // undefined unless it is a mayi problem
+if (refusal?.reason === "quota") showLimit(refusal.quota);
+```
+
+A refusal the page did not expect means the answers it holds are out of date.
+
+## Reading
 
 ```ts
 import { readDecision, readProblem } from "@shutthegoatup/mayi";
@@ -16,6 +65,9 @@ switch (d.reason) {
   default:            return null;   // rbac, or a reason this build does not know
 }
 ```
+
+With an answer that may be missing, guard on `if (!d?.allowed)`. A guard written
+`if (d && !d.allowed)` lets no answer through.
 
 - `readDecision(value)` reads one AuthZEN decision.
 - `readEvaluations(response, checks)` reads the answer to several checks, in the order
