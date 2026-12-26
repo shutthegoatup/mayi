@@ -44,7 +44,9 @@ jobs:
       - run: go mod tidy -diff
       - run: go test -race -shuffle=on -cover ./...
       - name: fuzz for a short while
-        run: go test -run '^$' -fuzz '^FuzzParseCatalogue$' -fuzztime 20s .
+        run: |
+          go test -run '^$' -fuzz '^FuzzParseCatalogue$' -fuzztime 20s .
+          go test -run '^$' -fuzz '^FuzzEvaluations$' -fuzztime 20s ./authzen
 
   # go.mod names the oldest Go the module supports, which the test job uses; this is the newest.
   test-stable:

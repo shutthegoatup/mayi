@@ -3,8 +3,13 @@
 // standing, its plan, or a quota. It implements the [mayi specification], a profile of
 // the OpenID AuthZEN Authorization API.
 //
-// An app declares its actions in a [Catalogue] and [Decide] answers a check from what the
-// app knows. Package problem refuses a request with the answer.
+// An app declares its actions in a [Catalogue] and gives a [Checker] the [Sources] of what
+// it knows: who is permitted, each tenant's standing, plan and usage. [Checker.Check]
+// answers one check and [Checker.CheckAll] many, asking each source once for each tenant.
+// [Decide] is the rule underneath, for an app that has the inputs in hand.
+//
+// Package problem refuses a request with the answer, and package authzen serves a checker
+// to clients over the AuthZEN API.
 //
 // Every zero value is "not known": a zero [Decision] is no answer, never a refusal, and a
 // zero input has not been supplied. A request is served only when [Decision.Allowed] is
