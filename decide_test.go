@@ -233,6 +233,10 @@ func TestACatalogueThatIsWrongIsNotParsed(t *testing.T) {
 		"no name":               `[{"resource": "studio", "access": "read"}]`,
 		"one name for two":      `[{"name": "a", "resource": "studio", "access": "read"}, {"name": "a", "resource": "studio", "access": "write"}]`,
 		"an object, not a list": `{"name": "a", "resource": "studio", "access": "read"}`,
+		"a misspelt feature":    `[{"name": "a", "resource": "studio", "access": "read", "featrue": "sso"}]`,
+		"an empty feature":      `[{"name": "a", "resource": "studio", "access": "read", "feature": ""}]`,
+		"an empty limit":        `[{"name": "a", "resource": "studio", "access": "read", "limit": ""}]`,
+		"a second value":        `[] []`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if c, err := mayi.ParseCatalogue([]byte(data)); err == nil {

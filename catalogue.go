@@ -1,9 +1,11 @@
 package mayi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"unicode/utf8"
 )
 
@@ -205,8 +207,9 @@ type actionJSON struct {
 	Name     string `json:"name"`
 	Resource string `json:"resource"`
 	Access   string `json:"access"`
-	Feature  string `json:"feature,omitempty"`
-	Limit    string `json:"limit,omitempty"`
+	// Pointers, so that an empty name is told from none.
+	Feature *string `json:"feature,omitempty"`
+	Limit   *string `json:"limit,omitempty"`
 }
 
 // MarshalJSON writes the catalogue as the specification's cases hold one: its actions, each
@@ -214,17 +217,29 @@ type actionJSON struct {
 func (c *Catalogue) MarshalJSON() ([]byte, error) {
 	out := make([]actionJSON, len(c.actions))
 	for i, a := range c.actions {
-		out[i] = actionJSON{a.name, a.resource, a.access.String(), a.feature.name, a.limit.name}
+		out[i] = actionJSON{Name: a.name, Resource: a.resource, Access: a.access.String()}
+		if f, ok := a.Feature(); ok {
+			out[i].Feature = &f.name
+		}
+		if l, ok := a.Limit(); ok {
+			out[i].Limit = &l.name
+		}
 	}
 	return json.Marshal(out)
 }
 
 // ParseCatalogue reads a catalogue as [Catalogue.MarshalJSON] writes one. The features and
-// limits its actions name are declared with them.
+// limits its actions name are declared with them. A member it does not know is an error: a
+// misspelt "feature" would leave an action that needs none.
 func ParseCatalogue(data []byte) (*Catalogue, error) {
 	var in []actionJSON
-	if err := json.Unmarshal(data, &in); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
 		return nil, fmt.Errorf("mayi: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("mayi: the catalogue is more than one JSON value")
 	}
 	c := NewCatalogue()
 	for _, a := range in {
@@ -235,13 +250,19 @@ func ParseCatalogue(data []byte) (*Catalogue, error) {
 			}
 		}
 		var opts []ActionOption
-		if a.Feature != "" {
-			c.features[a.Feature] = true
-			opts = append(opts, Needs(Feature{a.Feature}))
+		if a.Feature != nil {
+			if !named(*a.Feature) {
+				return nil, fmt.Errorf("mayi: action %q names a feature with no name", a.Name)
+			}
+			c.features[*a.Feature] = true
+			opts = append(opts, Needs(Feature{*a.Feature}))
 		}
-		if a.Limit != "" {
-			c.limits[a.Limit] = true
-			opts = append(opts, Consumes(Limit{a.Limit}))
+		if a.Limit != nil {
+			if !named(*a.Limit) {
+				return nil, fmt.Errorf("mayi: action %q names a limit with no name", a.Name)
+			}
+			c.limits[*a.Limit] = true
+			opts = append(opts, Consumes(Limit{*a.Limit}))
 		}
 		if _, err := c.declare(a.Name, a.Resource, access, opts...); err != nil {
 			return nil, fmt.Errorf("mayi: %w", err)
