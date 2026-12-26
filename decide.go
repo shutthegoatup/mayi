@@ -142,6 +142,37 @@ var (
 	ErrUnknownBlock = errors.New("mayi: the standing has a block this version does not know")
 )
 
+type input string
+
+const (
+	inputPermission input = "permission"
+	inputStanding   input = "standing"
+	inputFeatures   input = "features"
+	inputUsage      input = "usage"
+)
+
+// missingInputError is ErrMissingInput for one input, with why it is not known when a
+// source said why.
+type missingInputError struct {
+	input input
+	cause error
+}
+
+func (e *missingInputError) Error() string {
+	msg := ErrMissingInput.Error() + ": " + string(e.input)
+	if e.cause != nil {
+		msg += ": " + e.cause.Error()
+	}
+	return msg
+}
+
+func (e *missingInputError) Unwrap() []error {
+	if e.cause == nil {
+		return []error{ErrMissingInput}
+	}
+	return []error{ErrMissingInput, e.cause}
+}
+
 type decisionState uint8
 
 const (
@@ -268,18 +299,18 @@ func Decide(a Action, r Resource, in Inputs) (Decision, error) {
 		return Decision{}, ErrUnknownAction
 	}
 	if r.Type != a.resource {
-		return Decision{}, fmt.Errorf("%w: %q is for %q, not %q", ErrWrongResource, a.name, a.resource, r.Type)
+		return Decision{}, wrongResource(a, r)
 	}
 	switch in.Permission {
 	case Permitted:
 	case NotPermitted:
 		return Decision{state: refused, reason: ReasonRBAC}, nil
 	default:
-		return missing("permission")
+		return missing(inputPermission)
 	}
 	if a.access != Exempt {
 		if !named(in.Standing.Stage) {
-			return missing("standing")
+			return missing(inputStanding)
 		}
 		unknown := false
 		for _, b := range in.Standing.Blocks {
@@ -295,7 +326,7 @@ func Decide(a Action, r Resource, in Inputs) (Decision, error) {
 	}
 	if f, ok := a.Feature(); ok {
 		if !in.Features.known {
-			return missing("features")
+			return missing(inputFeatures)
 		}
 		if !in.Features.Has(f) {
 			return Decision{state: refused, reason: ReasonEntitlement, name: f.name}, nil
@@ -304,7 +335,7 @@ func Decide(a Action, r Resource, in Inputs) (Decision, error) {
 	if l, ok := a.Limit(); ok {
 		u := in.Usage[l]
 		if !u.known {
-			return missing("usage")
+			return missing(inputUsage)
 		}
 		if u.capped && u.used >= u.hardLimit {
 			return Decision{state: refused, reason: ReasonQuota, name: l.name, used: u.used, hardLimit: u.hardLimit}, nil
@@ -313,8 +344,12 @@ func Decide(a Action, r Resource, in Inputs) (Decision, error) {
 	return Decision{state: allowed}, nil
 }
 
-func missing(input string) (Decision, error) {
-	return Decision{}, fmt.Errorf("%w: %s", ErrMissingInput, input)
+func wrongResource(a Action, r Resource) error {
+	return fmt.Errorf("%w: %q is for %q, not %q", ErrWrongResource, a.name, a.resource, r.Type)
+}
+
+func missing(in input) (Decision, error) {
+	return Decision{}, &missingInputError{input: in}
 }
 
 // Resource is what the action is done to.

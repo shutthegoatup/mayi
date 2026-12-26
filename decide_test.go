@@ -22,6 +22,7 @@ var (
 	invoicePay    = cat.Action("invoice.pay", "studio", mayi.Exempt)
 	ssoSet        = cat.Action("sso.set", "studio", mayi.Write, mayi.Needs(sso))
 	membersInvite = cat.Action("members.invite", "studio", mayi.Write, mayi.Consumes(seats))
+	ssoAndSeats   = cat.Action("sso.seats", "studio", mayi.Write, mayi.Needs(sso), mayi.Consumes(seats))
 
 	studio  = mayi.Resource{Type: "studio", ID: "st_9"}
 	project = mayi.Resource{Type: "project", ID: "p_7"}
@@ -135,7 +136,7 @@ func TestDecideHoldsItsPromisesForEveryInput(t *testing.T) {
 	}
 	features := []mayi.FeatureSet{{}, mayi.Features(), mayi.Features(sso)}
 	usages := []mayi.Usage{{}, mayi.Used(9), mayi.Used(4).Of(5), mayi.Used(5).Of(5), mayi.Used(6).Of(5), mayi.Used(0).Of(0)}
-	actions := []mayi.Action{projectRead, projectUpdate, planChange, invoicePay, ssoSet, membersInvite}
+	actions := []mayi.Action{projectRead, projectUpdate, planChange, invoicePay, ssoSet, membersInvite, ssoAndSeats}
 
 	checked := 0
 	for _, a := range actions {
@@ -265,7 +266,7 @@ func TestACatalogueFindsWhatItDeclared(t *testing.T) {
 		t.Fatalf("LimitNamed found %v", l)
 	}
 	got := cat.Actions()
-	if len(got) != 6 || got[0] != projectRead || got[5] != membersInvite {
+	if len(got) != 7 || got[0] != projectRead || got[5] != membersInvite {
 		t.Fatalf("Actions gave %v", got)
 	}
 	got[0] = membersInvite

@@ -195,6 +195,11 @@ func (c *Catalogue) LimitNamed(name string) (Limit, bool) {
 	return Limit{name}, true
 }
 
+func (c *Catalogue) holds(a Action) bool {
+	declared, ok := c.byName[a.name]
+	return ok && declared == a
+}
+
 // Actions lists the actions in the order they were declared.
 func (c *Catalogue) Actions() []Action { return append([]Action(nil), c.actions...) }
 
