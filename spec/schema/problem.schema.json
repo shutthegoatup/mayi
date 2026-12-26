@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shutthegoatup.com/mayi/0.1/problem.schema.json",
+  "title": "mayi 0.1 refusal problem",
+  "description": "An RFC 9457 problem refusing a request (section 3). Its type names the reason and its extension members are that reason's facts. It binds producers. Readers follow section 6.",
+  "type": "object",
+  "required": ["type", "title", "status"],
+  "properties": {
+    "type": {"type": "string"},
+    "title": {"type": "string"},
+    "status": {"const": 403},
+    "detail": {"type": "string"},
+    "instance": {"type": "string"}
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/rbac"},
+        "title": {"const": "Not permitted"}
+      },
+      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["standing"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/standing"},
+        "title": {"const": "Billing standing does not allow this"},
+        "standing": {"$ref": "decision.schema.json#/$defs/standing"}
+      },
+      "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["entitlement"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/entitlement"},
+        "title": {"const": "Not included in the plan"},
+        "entitlement": {"$ref": "decision.schema.json#/$defs/entitlement"}
+      },
+      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["quota"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/quota"},
+        "title": {"const": "Limit reached"},
+        "quota": {"$ref": "decision.schema.json#/$defs/quota"}
+      },
+      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
+    }
+  ]
+}

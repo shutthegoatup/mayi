@@ -1,0 +1,365 @@
+{
+  "$schema": "../schema/cases.schema.json",
+  "mayi": "0.1",
+  "kind": "read",
+  "description": "What a reader concludes from a decision, an Evaluations response or a problem (section 6).",
+  "cases": [
+    {
+      "name": "a true decision allows",
+      "decision": {"decision": true},
+      "expect": {"outcome": "allowed"}
+    },
+    {
+      "name": "context a reader does not know is ignored",
+      "decision": {"decision": true, "context": {"metadata": {"response_time": 3}}},
+      "expect": {"outcome": "allowed"}
+    },
+    {
+      "name": "a true decision allows even with a reason beside it",
+      "decision": {"decision": true, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "allowed"}
+    },
+    {
+      "name": "a true decision allows even with an error beside it",
+      "decision": {"decision": true, "context": {"error": {"message": "partial"}}},
+      "expect": {"outcome": "allowed"}
+    },
+    {
+      "name": "rbac",
+      "decision": {"decision": false, "context": {"reason": "rbac"}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "standing",
+      "decision": {"decision": false, "context": {"reason": "standing", "standing": {"stage": "read_only"}}},
+      "expect": {"outcome": "refused", "reason": "standing", "standing": {"stage": "read_only"}}
+    },
+    {
+      "name": "entitlement",
+      "decision": {"decision": false, "context": {"reason": "entitlement", "entitlement": {"feature": "custom_domain"}}},
+      "expect": {"outcome": "refused", "reason": "entitlement", "entitlement": {"feature": "custom_domain"}}
+    },
+    {
+      "name": "quota",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "members a reader does not know are ignored",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5, "softLimit": 4}, "evaluated_at": "2026-12-25T10:00:00Z"}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "rbac ignores facts sent with it",
+      "decision": {"decision": false, "context": {"reason": "rbac", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "another reason's facts beside its own are ignored",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}, "standing": {"stage": "locked"}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "a reader does not second-guess the counts",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 1, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 1, "hardLimit": 5}}
+    },
+    {
+      "name": "a count written with a fraction of zero is still a count",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5.0, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "a reason the reader does not know is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "region"}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a reason that is not a string is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": 4}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a deny with no context is a plain refusal",
+      "decision": {"decision": false},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a context that is not an object is a plain refusal",
+      "decision": {"decision": false, "context": "no"},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota without its facts is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota"}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a count that is not a number is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": "5", "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a count that is a boolean is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": true, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a negative count is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": -1, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a negative limit is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": -1}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a fractional count is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 4.5, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a limit past 2^53 - 1 is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 9007199254740992}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with a count past 2^53 - 1 is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 9007199254740992, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota with an empty name is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": {"name": "", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "quota whose facts are not an object is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "quota", "quota": "seats"}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "standing with an empty stage is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "standing", "standing": {"stage": ""}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "entitlement whose feature is not a string is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "entitlement", "entitlement": {"feature": 7}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "entitlement with an empty feature is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "entitlement", "entitlement": {"feature": ""}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "an error is no answer",
+      "decision": {"decision": false, "context": {"error": {"message": "unknown action"}}},
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "an error wins over a reason",
+      "decision": {"decision": false, "context": {"error": {"status": 500}, "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "an empty error is no answer",
+      "decision": {"decision": false, "context": {"error": {}}},
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "an error that is a string is not an error",
+      "decision": {"decision": false, "context": {"error": "unavailable"}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "an error that is a list is not an error",
+      "decision": {"decision": false, "context": {"error": ["unavailable"]}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "an error that is false is not an error",
+      "decision": {"decision": false, "context": {"error": false, "reason": "rbac"}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "a null error is not an error",
+      "decision": {"decision": false, "context": {"error": null, "reason": "rbac"}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "a missing decision is no answer",
+      "decision": {"context": {"reason": "rbac"}},
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "a decision that is not a boolean is no answer",
+      "decision": {"decision": "true"},
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "a bare true is no answer",
+      "decision": true,
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "null is no answer",
+      "decision": null,
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "an array is no answer",
+      "decision": [{"decision": true}],
+      "expect": {"outcome": "no_answer"}
+    },
+    {
+      "name": "answers are read in the order asked",
+      "checks": 3,
+      "response": {"evaluations": [{"decision": false, "context": {"reason": "entitlement", "entitlement": {"feature": "custom_domain"}}}, {"decision": false, "context": {"reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}}, {"decision": true}]},
+      "expect": [{"outcome": "refused", "reason": "entitlement", "entitlement": {"feature": "custom_domain"}}, {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}, {"outcome": "allowed"}]
+    },
+    {
+      "name": "a decision beside evaluations is ignored",
+      "checks": 1,
+      "response": {"decision": false, "evaluations": [{"decision": true}]},
+      "expect": [{"outcome": "allowed"}]
+    },
+    {
+      "name": "one malformed answer does not spoil the others",
+      "checks": 3,
+      "response": {"evaluations": [{"decision": true}, null, {"decision": false, "context": {"reason": "rbac"}}]},
+      "expect": [{"outcome": "allowed"}, {"outcome": "no_answer"}, {"outcome": "refused", "reason": "rbac"}]
+    },
+    {
+      "name": "fewer answers than asked is no answer for every check",
+      "checks": 2,
+      "response": {"evaluations": [{"decision": true}]},
+      "expect": [{"outcome": "no_answer"}, {"outcome": "no_answer"}]
+    },
+    {
+      "name": "more answers than asked is no answer for every check",
+      "checks": 1,
+      "response": {"evaluations": [{"decision": true}, {"decision": true}]},
+      "expect": [{"outcome": "no_answer"}]
+    },
+    {
+      "name": "a response with no evaluations is no answer for every check",
+      "checks": 2,
+      "response": {"decision": true},
+      "expect": [{"outcome": "no_answer"}, {"outcome": "no_answer"}]
+    },
+    {
+      "name": "a bare decision does not answer one check asked as several",
+      "checks": 1,
+      "response": {"decision": true},
+      "expect": [{"outcome": "no_answer"}]
+    },
+    {
+      "name": "a quota problem",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "a standing problem",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/standing", "title": "Billing standing does not allow this", "status": 403, "standing": {"stage": "read_only"}},
+      "expect": {"outcome": "refused", "reason": "standing", "standing": {"stage": "read_only"}}
+    },
+    {
+      "name": "an entitlement problem",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/entitlement", "title": "Not included in the plan", "status": 403, "entitlement": {"feature": "custom_domain"}},
+      "expect": {"outcome": "refused", "reason": "entitlement", "entitlement": {"feature": "custom_domain"}}
+    },
+    {
+      "name": "an rbac problem",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "an rbac problem ignores facts sent with it",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "rbac"}
+    },
+    {
+      "name": "the app's detail and instance are ignored",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}, "detail": "Votre studio a atteint sa limite de 5 membres.", "instance": "/api/v1/studios/st_9/members"},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "the status is not consulted",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 402, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "the title is not consulted",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Too many", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
+    },
+    {
+      "name": "a mayi type the reader does not know is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/region", "title": "Refused", "status": 403},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi type with a trailing slash is not the type",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota/", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a type that stops short of the prefix's slash is not mayi's",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "not_mayi"}
+    },
+    {
+      "name": "the bare prefix is no reason",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem without its facts is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem with a malformed count is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": "5", "hardLimit": 5}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem with an empty name is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/entitlement", "title": "Not included in the plan", "status": 403, "entitlement": {"feature": ""}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a mayi problem whose facts are not an object is a plain refusal",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/standing", "title": "Billing standing does not allow this", "status": 403, "standing": "read_only"},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a type in another letter case is not mayi's",
+      "problem": {"type": "https://shutthegoatup.com/mayi/Problems/quota", "title": "Limit reached", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "not_mayi"}
+    },
+    {
+      "name": "a problem of another type is not mayi's",
+      "problem": {"type": "https://example.com/problems/forbidden", "title": "Forbidden", "status": 403},
+      "expect": {"outcome": "not_mayi"}
+    },
+    {
+      "name": "about:blank is not mayi's",
+      "problem": {"type": "about:blank", "title": "Forbidden", "status": 403},
+      "expect": {"outcome": "not_mayi"}
+    },
+    {
+      "name": "a problem with no type is not mayi's",
+      "problem": {"title": "Forbidden", "status": 403},
+      "expect": {"outcome": "not_mayi"}
+    },
+    {
+      "name": "a body that is not an object is not mayi's",
+      "problem": "Forbidden",
+      "expect": {"outcome": "not_mayi"}
+    }
+  ]
+}

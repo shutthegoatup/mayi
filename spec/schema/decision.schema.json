@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shutthegoatup.com/mayi/0.1/decision.schema.json",
+  "title": "mayi 0.1 decision",
+  "description": "An AuthZEN Decision as a mayi decision point produces it (section 2). It binds producers. Readers do not validate with it: they follow section 6.",
+  "type": "object",
+  "required": ["decision"],
+  "properties": {
+    "decision": {"type": "boolean"},
+    "context": {"type": "object"}
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/allowed"},
+    {"$ref": "#/$defs/refused"},
+    {"$ref": "#/$defs/noAnswer"}
+  ],
+  "$defs": {
+    "allowed": {
+      "type": "object",
+      "properties": {
+        "decision": {"const": true},
+        "context": {
+          "type": "object",
+          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["error"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        }
+      }
+    },
+    "refused": {
+      "type": "object",
+      "required": ["context"],
+      "properties": {
+        "decision": {"const": false},
+        "context": {"$ref": "#/$defs/refusal"}
+      }
+    },
+    "noAnswer": {
+      "type": "object",
+      "required": ["context"],
+      "properties": {
+        "decision": {"const": false},
+        "context": {
+          "type": "object",
+          "required": ["error"],
+          "properties": {"error": {"type": "object"}},
+          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        }
+      }
+    },
+    "refusal": {
+      "description": "The context of a refusal: one reason, with that reason's facts and no other's.",
+      "type": "object",
+      "required": ["reason"],
+      "not": {"required": ["error"]},
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"reason": {"const": "rbac"}},
+          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["standing"],
+          "properties": {"reason": {"const": "standing"}, "standing": {"$ref": "#/$defs/standing"}},
+          "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["entitlement"],
+          "properties": {"reason": {"const": "entitlement"}, "entitlement": {"$ref": "#/$defs/entitlement"}},
+          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["quota"],
+          "properties": {"reason": {"const": "quota"}, "quota": {"$ref": "#/$defs/quota"}},
+          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
+        }
+      ]
+    },
+    "standing": {
+      "type": "object",
+      "required": ["stage"],
+      "properties": {"stage": {"$ref": "#/$defs/name"}},
+      "additionalProperties": false
+    },
+    "entitlement": {
+      "type": "object",
+      "required": ["feature"],
+      "properties": {"feature": {"$ref": "#/$defs/name"}},
+      "additionalProperties": false
+    },
+    "quota": {
+      "type": "object",
+      "required": ["name", "used", "hardLimit"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "used": {"$ref": "#/$defs/count"},
+        "hardLimit": {"$ref": "#/$defs/count"}
+      },
+      "additionalProperties": false
+    },
+    "name": {"description": "A name: a string that is not empty.", "type": "string", "minLength": 1},
+    "count": {"description": "A count: an integer from 0 to 2^53 - 1.", "type": "integer", "minimum": 0, "maximum": 9007199254740991}
+  }
+}
