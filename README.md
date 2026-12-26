@@ -1,6 +1,6 @@
 # mayi
 
-May I? A standard and libraries for asking whether a person may do something and, when the
+May I? Libraries for asking whether a person may do something and, when the
 answer is no, why: their role, the tenant's billing standing, its plan, or a quota. The
 engine decides; the app sells.
 
