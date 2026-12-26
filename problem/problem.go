@@ -1,0 +1,89 @@
+// Package problem refuses a request with the RFC 9457 problem the mayi specification
+// defines for a refusal's reason.
+package problem
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/shutthegoatup/mayi"
+)
+
+// TypePrefix starts the type of every mayi problem. The reason follows it.
+const TypePrefix = "https://shutthegoatup.com/mayi/problems/"
+
+var titles = map[mayi.Reason]string{
+	mayi.ReasonRBAC:        "Not permitted",
+	mayi.ReasonStanding:    "Billing standing does not allow this",
+	mayi.ReasonEntitlement: "Not included in the plan",
+	mayi.ReasonQuota:       "Limit reached",
+}
+
+// ErrNotRefused means the decision is not a refusal, so there is no problem for it.
+var ErrNotRefused = errors.New("problem: the decision is not a refusal")
+
+// Problem is the problem for a refusal. Detail is the app's own sentence about it; mayi
+// writes none.
+type Problem struct {
+	Decision mayi.Decision
+	Detail   string
+}
+
+// MarshalJSON returns the problem: its type and title, status 403, the Detail if there is
+// one, and the facts of the reason. It fails with [ErrNotRefused] for a decision that is
+// allowed or has no answer.
+func (p Problem) MarshalJSON() ([]byte, error) {
+	// Only a refusal has a reason.
+	title, ok := titles[p.Decision.Reason()]
+	if !ok {
+		return nil, ErrNotRefused
+	}
+	type standing struct {
+		Stage string `json:"stage"`
+	}
+	type entitlement struct {
+		Feature string `json:"feature"`
+	}
+	body := struct {
+		Type        string       `json:"type"`
+		Title       string       `json:"title"`
+		Status      int          `json:"status"`
+		Detail      string       `json:"detail,omitempty"`
+		Standing    *standing    `json:"standing,omitempty"`
+		Entitlement *entitlement `json:"entitlement,omitempty"`
+		Quota       *mayi.Quota  `json:"quota,omitempty"`
+	}{Type: TypePrefix + string(p.Decision.Reason()), Title: title, Status: http.StatusForbidden, Detail: p.Detail}
+	switch p.Decision.Reason() {
+	case mayi.ReasonStanding:
+		body.Standing = &standing{p.Decision.Stage()}
+	case mayi.ReasonEntitlement:
+		body.Entitlement = &entitlement{p.Decision.Feature()}
+	case mayi.ReasonQuota:
+		quota := p.Decision.Quota()
+		body.Quota = &quota
+	}
+	return json.Marshal(body)
+}
+
+// ServeHTTP writes the problem with status 403. A decision that is not a refusal gets a
+// plain 500 instead: no answer must not read as "no", and an allowed request has no
+// business here.
+func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	status := http.StatusForbidden
+	body, err := json.Marshal(p)
+	if err != nil {
+		status = http.StatusInternalServerError
+		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500}`)
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+// Write refuses the request with the problem for d. Call it for every decision that is
+// not allowed: a refusal is written as its problem and no answer as a 500, so that a
+// request is served only on a yes.
+func Write(w http.ResponseWriter, d mayi.Decision) {
+	Problem{Decision: d}.ServeHTTP(w, nil)
+}
