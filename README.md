@@ -28,10 +28,16 @@ It adds four values of `context.reason`, three small fact objects, and four
 - Adapters in `adapters/`, each a Go module of its own:
   - `openfga` asks an [OpenFGA](https://openfga.dev) model who is permitted, for
     permissions that follow a hierarchy. OpenFGA can run inside the app's process.
+- TypeScript packages in `js/`:
+  - [`@shutthegoatup/mayi`](js/packages/mayi/README.md) asks a server many checks in one
+    request and reads its answers and refusals;
+  - [`@shutthegoatup/mayi-react`](js/packages/mayi-react/README.md) shows part of a page
+    if the person may do something, and otherwise why not: `<MayI>` and `useMayI`.
 
 Status: draft, with no release. The Go module passes the specification's `decide` and
 `request` cases. Its tests also put the requests of the AuthZEN working group's
 certification scenario (Basic Core, Batch Core and Discovery) to a server for trusted
 callers, which answers them as the scenario expects; no certification harness has been
 run. A server that a browser calls is stricter by design: it answers about the session's
-person only. The TypeScript libraries are not written yet.
+person only. The TypeScript packages
+pass its `read` cases.
