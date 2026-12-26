@@ -39,5 +39,4 @@ Status: draft, with no release. The Go module passes the specification's `decide
 certification scenario (Basic Core, Batch Core and Discovery) to a server for trusted
 callers, which answers them as the scenario expects; no certification harness has been
 run. A server that a browser calls is stricter by design: it answers about the session's
-person only. The TypeScript packages
-pass its `read` cases.
+person only. The TypeScript reader passes the specification's `read` cases.
