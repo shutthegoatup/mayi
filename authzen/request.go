@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode/utf8"
 
 	"github.com/shutthegoatup/mayi"
 )
@@ -93,6 +94,10 @@ func parse(body []byte, batch bool, maxEvaluations int) (request, error) {
 
 // whole reads a body that is one JSON object and nothing more.
 func whole(body []byte) (object, error) {
+	// The decoder would replace what is not UTF-8, and so ask about another id than was sent.
+	if !utf8.Valid(body) {
+		return nil, errors.New("the request body is not UTF-8")
+	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	var raw json.RawMessage
 	if err := dec.Decode(&raw); err != nil {

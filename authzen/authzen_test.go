@@ -259,6 +259,7 @@ func TestWhatIsNotARequestIsRejected(t *testing.T) {
 		"an empty body":                      {``, 400, 400},
 		"only space":                         {"  \n", 400, 400},
 		"not JSON":                           {`{"subject":`, 400, 400},
+		"not UTF-8":                          {strings.Replace(invite, "st_9", "st_\xff", 1), 400, 400},
 		"two values":                         {invite + invite, 400, 400},
 		"an array":                           {`[` + invite + `]`, 400, 400},
 		"a string":                           {`"invite"`, 400, 400},
