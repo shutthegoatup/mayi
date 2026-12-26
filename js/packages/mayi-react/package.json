@@ -1,7 +1,6 @@
 {
   "name": "@shutthegoatup/mayi-react",
   "version": "0.1.0-alpha.0",
-  "private": true,
   "description": "Shows a page what the signed-in person may do and, when they may not, why.",
   "license": "MIT",
   "repository": {
@@ -17,10 +16,14 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
+    "prepack": "npm run build",
     "core": "npm run build --prefix ../mayi",
     "pretypecheck": "npm run core",
     "typecheck": "tsc --noEmit",

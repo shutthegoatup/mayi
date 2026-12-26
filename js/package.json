@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/mayi",
+    "packages/mayi-react"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces",

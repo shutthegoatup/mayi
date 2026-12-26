@@ -80,7 +80,7 @@ With an answer that may be missing, guard on `if (!d?.allowed)`. A guard written
 Each follows section 6 of [the specification](../../../spec/README.md) and is tested
 against its cases. What a reader shows is advice; the server decides again.
 
-Status: draft, not published.
+Status: alpha. Anything may change before 0.1.0.
 
 ## Working on it
 

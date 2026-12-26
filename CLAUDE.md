@@ -20,6 +20,9 @@ README.md says what is here; spec/README.md is the specification.
 - The root Go module uses the standard library only. Anything that needs a dependency is
   its own module.
 - CI tags and publishes nothing. A release is made by hand, when asked for.
+- To publish the npm packages, when asked for: from `js/`, `npm ci`, then `npm publish
+  --workspaces --tag alpha`, which goes by the order in `package.json`. Rehearse it with
+  `--dry-run`. Only a stable version leaves `--tag` out.
 - An adapter's `replace` of the root module is for work here: a module that requires the
   adapter does not see it. So a release tags the root first, then makes each adapter
   require that version, then tags the adapter as `adapters/<name>/v…`.
