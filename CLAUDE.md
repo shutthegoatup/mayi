@@ -1,6 +1,6 @@
 # mayi
 
-A standard and libraries for asking whether a person may do something and, when not, why.
+Libraries for asking whether a person may do something and, when not, why.
 README.md says what is here; spec/README.md is the specification.
 
 ## Commands
