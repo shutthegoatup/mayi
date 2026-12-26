@@ -14,5 +14,9 @@ It adds four values of `context.reason`, three small fact objects, and four
 ```
 
 - [The specification](spec/README.md), with its JSON Schemas and conformance cases.
+- The Go module, `github.com/shutthegoatup/mayi`: a catalogue of an app's actions, the rule
+  that decides a check (`mayi.Decide`), and package `problem`, which refuses a request with
+  the answer. It uses the standard library only.
 
-Status: draft. The libraries are not written yet.
+Status: draft, with no release. The Go module passes the specification's `decide` cases;
+serving decisions to clients, and the TypeScript libraries, are not written yet.
