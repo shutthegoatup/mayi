@@ -162,3 +162,13 @@ func TestNextIsWhenTheStandingChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnsetNowGivesNothingAway(t *testing.T) {
+	if got := policy.At(due, time.Time{}); !same(got, overdue.Standing{}) {
+		t.Errorf("At = %+v, want a standing that is not known", got)
+	}
+	locked := policy.At(due, due.Add(40*day))
+	if got := locked.Waive(time.Time{}, overdue.Waiver{Lifts: every, Until: due}); !same(got, locked) {
+		t.Errorf("Waive = %+v, want it unchanged", got)
+	}
+}

@@ -58,8 +58,11 @@ type Standing struct {
 }
 
 // At returns the standing, at now, of a tenant whose payment fell due at due. A zero due
-// means nothing is owed.
+// means nothing is owed. A zero now gives the zero Standing, which is not known.
 func (p Policy) At(due, now time.Time) Standing {
+	if now.IsZero() {
+		return Standing{}
+	}
 	st := Standing{Standing: mayi.Standing{Stage: StageActive}}
 	if due.IsZero() {
 		return st
@@ -88,7 +91,7 @@ type Waiver struct {
 }
 
 // Waive returns s without the blocks that the waivers lift, of those not ended at now. Next
-// is then when the first of those blocks returns, if that is sooner.
+// is then when the first of those blocks returns, if that is sooner. With a zero now they lift nothing.
 func (s Standing) Waive(now time.Time, waivers ...Waiver) Standing {
 	var blocks []mayi.Block
 	waived := slices.Clone(s.Waived)
@@ -99,7 +102,7 @@ func (s Standing) Waive(now time.Time, waivers ...Waiver) Standing {
 				until = w.Until
 			}
 		}
-		if !now.Before(until) {
+		if now.IsZero() || !now.Before(until) {
 			blocks = append(blocks, b)
 			continue
 		}
