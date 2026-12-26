@@ -63,7 +63,8 @@ how to show does not compile. Declare the components outside render, as any comp
   or whose facts cannot be read, is a plain no. It is never shown as one of the four.
 - **Names the compiler knows.** `do` is an action in the catalogue and `on` a resource of
   that action's type, or the page does not compile. `on` may be left out only for an
-  action done to the provider's type of resource.
+  action done to the provider's type of resource. One given as `undefined`, such as while
+  it loads, has no answer: the check does not fall back to the provider's.
 - **One request.** The checks in a render go to the server together, however many there
   are, and the same check in two places is asked once.
 
@@ -138,7 +139,8 @@ only how a check with no answer is retried and that a mistake is thrown.
 ### When the person changes
 
 The signed-in person is part of each key, and an answer is kept only for the person it
-was asked for.
+was asked for. The server is not: give each `createMayI` a `QueryClient` of its own if an
+app asks two.
 
 A check reads who is signed in when it renders, and it renders whenever its provider
 does. So put the provider where it renders again when the person changes: every check

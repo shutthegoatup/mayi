@@ -60,7 +60,10 @@ export interface Bindings<C extends Catalogue, Default extends string> {
    * check or the provider gives for its reason, and never the children.
    */
   MayI<A extends keyof C & string>(props: MayIProps<C, Default, A>): ReactNode;
-  /** The answer to a check, or `undefined` while there is none: neither yes nor no. */
+  /**
+   * The answer to a check, or `undefined` while there is none: neither yes nor no. A
+   * resource given as `undefined` is one not known yet, which has no answer.
+   */
   useMayI<A extends keyof C & string>(
     action: A,
     ...on: C[A] extends Default ? [resource?: Resource<C[A]>] : [resource: Resource<C[A]>]
@@ -109,8 +112,8 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
     const subject = untyped.subject();
     return {
       queryKey: ["mayi", subject?.type ?? null, subject?.id ?? null, action, resource.type, resource.id],
-      // The client asks as whoever is signed in when the request goes. An answer is kept
-      // under this person's key only if it was them before the request, and still is after.
+      // The client asks as whoever is signed in when it is called. An answer is kept under
+      // this person's key only if it was them before the request, and still is after.
       queryFn: async () => {
         stillSignedIn(subject, action);
         const decision = await untyped.check(action, resource);
@@ -127,10 +130,13 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
     }
   }
 
-  function useCheck(action: string, resource: Resource): Decision | undefined {
+  function useCheck(action: string, resource: Resource | undefined): Decision | undefined {
     return useQuery({
-      ...query(action, resource),
-      enabled: untyped.subject() !== undefined,
+      ...query(action, resource ?? { type: "", id: "" }),
+      enabled: resource !== undefined && untyped.subject() !== undefined,
+      // An app may have every query show the last one's data until its own comes. Here that
+      // would be the answer to another check, or for another person.
+      placeholderData: () => undefined,
       // No answer may pass, so it is asked again as often as TanStack Query retries by
       // default. A check the page wrote wrongly fails at once. So does one asked for
       // someone who has signed out: its error is what renders the check again, to ask
@@ -158,7 +164,7 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
   ): ReactNode {
     const provided = useContext(Context);
     if (!provided) throw new Error("mayi: <MayI> needs a <MayIProvider> above it");
-    const decision = useCheck(props.do, props.on ?? provided.resource);
+    const decision = useCheck(props.do, "on" in props ? props.on : provided.resource);
     if (!decision) return provided.noAnswer === "show" ? props.children : null;
     if (decision.allowed) return props.children;
     switch (decision.reason) {
@@ -175,11 +181,12 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
     }
   }
 
-  function useMayI(action: string, resource?: Resource): Decision | undefined {
+  function useMayI(action: string, ...on: [resource?: Resource]): Decision | undefined {
     const provided = useContext(Context);
-    const on = resource ?? provided?.resource;
-    if (!on) throw new Error(`mayi: ${action} names no resource and has no <MayIProvider> above it`);
-    return useCheck(action, on);
+    if (on.length === 0 && !provided) {
+      throw new Error(`mayi: ${action} names no resource and has no <MayIProvider> above it`);
+    }
+    return useCheck(action, on.length === 0 ? provided?.resource : on[0]);
   }
 
   return { MayIProvider, MayI, useMayI, queries: { all: ["mayi"], check: query } };

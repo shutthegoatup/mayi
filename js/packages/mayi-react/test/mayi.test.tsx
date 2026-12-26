@@ -1,5 +1,5 @@
 import { createClient, type Fetch, NoAnswer, refusalIn, type Subject } from "@shutthegoatup/mayi";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import { Component, memo, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -494,7 +494,7 @@ describe("when the signed-in person changes", () => {
     expect(a.sent.map((request) => request.subject)).toEqual([u42, u7]);
   });
 
-  test("a check that goes to the server as the next person is no answer for the last", async () => {
+  test("a check whose person changes before it goes is no answer for either", async () => {
     let who = u42;
     const { queries, sent } = page({ answer: () => notTheirs, who: () => who });
     const lost = expect(queries.check("plan.change", studio).queryFn()).rejects.toBeInstanceOf(NoAnswer);
@@ -503,7 +503,7 @@ describe("when the signed-in person changes", () => {
     await vi.runAllTimersAsync();
 
     await lost;
-    expect(sent.map((request) => request.subject)).toEqual([u7]);
+    expect(sent.map((request) => request.subject)).toEqual([u42]);
   });
 
   test("an answer that comes back after it is kept for nobody, and is not asked for again as someone else", async () => {
@@ -524,6 +524,52 @@ describe("when the signed-in person changes", () => {
     await expect(queryClient.query(check)).rejects.toBeInstanceOf(NoAnswer);
     expect(sent).toHaveLength(1);
   });
+});
+
+describe("where the app has every query show the last one's data until its own comes", () => {
+  test.each([
+    { what: "person", next: u7, on: studio },
+    { what: "resource", next: u42, on: { type: "studio", id: "st_10" } as const },
+    { what: "sign-out", next: undefined, on: studio },
+  ])("a check after a change of $what shows no other's answer", async ({ next, on }) => {
+    let who: Subject | undefined = u42;
+    const a = page({ who: () => who });
+    a.queryClient.setDefaultOptions({ queries: { gcTime: Infinity, placeholderData: keepPreviousData } });
+    const ui = (resource: { type: "studio"; id: string }) => (
+      <a.MayIProvider resource={resource} refused={everything}>
+        <a.MayI do="members.invite">
+          <p>invite</p>
+        </a.MayI>
+      </a.MayIProvider>
+    );
+    const view = a.show(ui(studio));
+    await answered();
+    expect(shown()).toEqual(["invite"]);
+
+    who = next;
+    view.rerender(ui(on));
+    expect(shown()).toEqual([]);
+  });
+});
+
+test("a resource that is not known yet has no answer, and not the provider's", async () => {
+  const { MayIProvider, MayI, useMayI, sent, show } = page();
+  const loading = undefined as { type: "studio"; id: string } | undefined;
+  function ByHand(): ReactNode {
+    return <p>{useMayI("plan.change", loading) === undefined ? "no answer" : "an answer"}</p>;
+  }
+  show(
+    <MayIProvider resource={studio} refused={everything}>
+      {/* @ts-expect-error under exactOptionalPropertyTypes, which not every app sets */}
+      <MayI do="members.invite" on={loading}>
+        <p>invite</p>
+      </MayI>
+      <ByHand />
+    </MayIProvider>,
+  );
+  await answered();
+  expect(shown()).toEqual(["no answer"]);
+  expect(sent).toHaveLength(0);
 });
 
 describe("useMayI", () => {
