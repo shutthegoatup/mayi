@@ -1,0 +1,49 @@
+{
+  "name": "@shutthegoatup/mayi-react",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shows a page what the signed-in person may do and, when they may not, why.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shutthegoatup/mayi.git",
+    "directory": "js/packages/mayi-react"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "core": "npm run build --prefix ../mayi",
+    "pretypecheck": "npm run core",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run core",
+    "test": "vitest run",
+    "prebuild": "npm run core",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "peerDependencies": {
+    "@shutthegoatup/mayi": "0.0.0",
+    "@tanstack/react-query": "^5.52.1",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@shutthegoatup/mayi": "0.0.0",
+    "@tanstack/react-query": "5.108.10",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vitest": "5.1.2"
+  }
+}

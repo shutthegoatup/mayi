@@ -10,6 +10,7 @@ README.md says what is here; spec/README.md is the specification.
 - Each directory in `adapters/` is a module of its own, which `./...` in the root does not
   reach: run `go test ./...` in it. Also safe.
 - `cd spec && npm ci && npm run validate` checks the cases against the schemas: also safe.
+- `cd js && npm ci && npm run typecheck && npm test && npm run build`: also safe.
 - Lint as CI does: `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...`.
 
 ## Rules
