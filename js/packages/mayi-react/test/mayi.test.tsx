@@ -560,7 +560,6 @@ test("a resource that is not known yet has no answer, and not the provider's", a
   }
   show(
     <MayIProvider resource={studio} refused={everything}>
-      {/* @ts-expect-error under exactOptionalPropertyTypes, which not every app sets */}
       <MayI do="members.invite" on={loading}>
         <p>invite</p>
       </MayI>

@@ -64,6 +64,7 @@ type Server struct {
 	maxBody        int64
 	maxEvaluations int
 	log            *slog.Logger
+	fail           func(w http.ResponseWriter, r *http.Request, status int, message string)
 }
 
 // Option changes how a [Server] protects itself or reports.
@@ -81,6 +82,14 @@ func MaxEvaluations(n int) Option { return func(s *Server) { s.maxEvaluations = 
 // The reason never goes to the client. The default is [slog.Default].
 func Logger(l *slog.Logger) Option { return func(s *Server) { s.log = l } }
 
+// OnError sets how the server answers a request it cannot take, such as one with a
+// malformed body or about someone else, for an app whose errors have a form of their own.
+// The function writes the whole response with the status given. The default writes the
+// message as plain text. A check's refusal is an answer, and never comes here.
+func OnError(write func(w http.ResponseWriter, r *http.Request, status int, message string)) Option {
+	return func(s *Server) { s.fail = write }
+}
+
 // NewServer makes a server for the checker. It panics unless the caller is one that
 // [Session] or [Trusted] made.
 func NewServer(checker *mayi.Checker, caller Caller, opts ...Option) *Server {
@@ -90,12 +99,15 @@ func NewServer(checker *mayi.Checker, caller Caller, opts ...Option) *Server {
 	if caller.person == nil && !caller.trusted {
 		panic("authzen: a server needs to know who may ask: Session or Trusted")
 	}
-	s := &Server{checker: checker, caller: caller, maxBody: DefaultMaxBody, maxEvaluations: DefaultMaxEvaluations}
+	s := &Server{checker: checker, caller: caller, maxBody: DefaultMaxBody, maxEvaluations: DefaultMaxEvaluations, fail: failAsText}
 	for _, opt := range opts {
 		opt(s)
 	}
 	if s.maxBody <= 0 || s.maxEvaluations <= 0 {
 		panic("authzen: a server's limits are above zero")
+	}
+	if s.fail == nil {
+		panic("authzen: OnError needs the function that writes the answer")
 	}
 	return s
 }
@@ -114,7 +126,7 @@ func (s *Server) Evaluations() http.Handler {
 }
 
 // fail answers with an error message string, as AuthZEN's error responses are.
-func fail(w http.ResponseWriter, status int, message string) {
+func failAsText(w http.ResponseWriter, _ *http.Request, status int, message string) {
 	http.Error(w, message, status)
 }
 
@@ -124,42 +136,42 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, batch bool) {
 	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		fail(w, http.StatusMethodNotAllowed, "the method must be POST")
+		s.fail(w, r, http.StatusMethodNotAllowed, "the method must be POST")
 		return
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		fail(w, http.StatusUnsupportedMediaType, "the Content-Type must be application/json")
+		s.fail(w, r, http.StatusUnsupportedMediaType, "the Content-Type must be application/json")
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.maxBody))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			fail(w, http.StatusRequestEntityTooLarge, "the request body is too large")
+			s.fail(w, r, http.StatusRequestEntityTooLarge, "the request body is too large")
 			return
 		}
-		fail(w, http.StatusBadRequest, "the request body could not be read")
+		s.fail(w, r, http.StatusBadRequest, "the request body could not be read")
 		return
 	}
 	req, err := parse(body, batch, s.maxEvaluations)
 	if errors.Is(err, errTooMany) {
-		fail(w, http.StatusRequestEntityTooLarge, err.Error())
+		s.fail(w, r, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		s.fail(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if !s.caller.trusted {
 		person, ok := s.caller.person(r)
 		if !ok {
-			fail(w, http.StatusForbidden, "there is no authenticated person to ask for")
+			s.fail(w, r, http.StatusForbidden, "there is no authenticated person to ask for")
 			return
 		}
 		for _, subject := range req.subjects {
 			if subject != person {
-				fail(w, http.StatusForbidden, "a request may ask only about the authenticated person")
+				s.fail(w, r, http.StatusForbidden, "a request may ask only about the authenticated person")
 				return
 			}
 		}
@@ -174,7 +186,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, batch bool) {
 	}
 	out, err := json.Marshal(answer)
 	if err != nil {
-		fail(w, http.StatusInternalServerError, "the answer could not be written")
+		s.fail(w, r, http.StatusInternalServerError, "the answer could not be written")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -235,7 +247,7 @@ func Metadata(base string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			fail(w, http.StatusMethodNotAllowed, "the method must be GET")
+			failAsText(w, r, http.StatusMethodNotAllowed, "the method must be GET")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

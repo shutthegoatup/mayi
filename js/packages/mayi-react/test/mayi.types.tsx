@@ -17,11 +17,14 @@ function Upsell({ decision }: { decision: RefusedFor<"entitlement"> }): ReactNod
 
 const refused = { rbac: null, standing: null, entitlement: Upsell, quota: null };
 
+declare const loading: typeof project | undefined;
+
 export const page: ReactNode = (
   <MayIProvider resource={studio} refused={refused} noAnswer="show">
     <MayI do="members.invite">invite</MayI>
     <MayI do="plan.change" on={{ type: "studio", id: "st_8" }} rbac="ask an owner" />
     <MayI do="project.update" on={project} />
+    <MayI do="project.update" on={loading} />
     <MayI do="members.invite" quota={(d) => `${d.quota.used} of ${d.quota.hardLimit}`} standing={null} />
   </MayIProvider>
 );
@@ -51,6 +54,7 @@ export function hooks(name: string): (Decision | undefined)[] {
     useMayI("plan.change"),
     useMayI("plan.change", studio),
     useMayI("project.update", project),
+    useMayI("project.update", loading),
     // @ts-expect-error a misspelt action
     useMayI("plan.chnage", studio),
     // @ts-expect-error an action is a name from the catalogue, not any string
