@@ -26,6 +26,20 @@
       "status": 200
     },
     {
+      "name": "an empty evaluations array is one check, as in AuthZEN",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}, "evaluations": []},
+      "status": 200
+    },
+    {
+      "name": "a check that takes everything from the defaults",
+      "session": {"type": "user", "id": "u_42"},
+      "endpoint": "evaluations",
+      "request": {"subject": {"type": "user", "id": "u_42"}, "action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}, "evaluations": [{}, {"action": {"name": "project.update"}, "resource": {"type": "project", "id": "p_7"}}]},
+      "status": 200
+    },
+    {
       "name": "execute_all asked for by name",
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluations",
@@ -117,20 +131,6 @@
       "status": 400
     },
     {
-      "name": "a semantic other than execute_all",
-      "session": {"type": "user", "id": "u_42"},
-      "endpoint": "evaluations",
-      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "deny_on_first_deny"}},
-      "status": 400
-    },
-    {
-      "name": "the other semantic AuthZEN defines",
-      "session": {"type": "user", "id": "u_42"},
-      "endpoint": "evaluations",
-      "request": {"subject": {"type": "user", "id": "u_42"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "permit_on_first_permit"}},
-      "status": 400
-    },
-    {
       "name": "a semantic nobody defines",
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluations",
@@ -145,10 +145,10 @@
       "status": 400
     },
     {
-      "name": "another person and another semantic at once",
+      "name": "another person in a request that is also malformed",
       "session": {"type": "user", "id": "u_42"},
       "endpoint": "evaluations",
-      "request": {"subject": {"type": "user", "id": "u_7"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}], "options": {"evaluations_semantic": "deny_on_first_deny"}},
+      "request": {"subject": {"type": "user", "id": "u_7"}, "evaluations": [{"action": {"name": "members.invite"}, "resource": {"type": "studio", "id": "st_9"}}, {"action": {"name": "members.invite"}}]},
       "status": 400
     }
   ]

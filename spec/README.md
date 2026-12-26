@@ -7,12 +7,17 @@ one coarse reason an app can switch on: the person's role, the tenant's billing 
 its plan, or a quota. The app uses the reason to choose what to show: nothing, a payment
 notice, an upsell, or a limit message. mayi decides; the app sells.
 
-mayi is a profile of the [OpenID AuthZEN Authorization API 1.0][authzen]. It uses
-AuthZEN's requests and decisions as they are, and adds:
+mayi is a profile of the [OpenID AuthZEN Authorization API 1.0][authzen]. Its API is
+AuthZEN's, unchanged: a client that knows only AuthZEN can call a mayi decision point, and
+a mayi client can call any AuthZEN decision point, whose denials it reads as plain
+refusals (6.2). mayi adds:
 
-- four values of `context.reason` and three fact objects (section 2);
-- four [RFC 9457] problem types for a refused request (section 3);
-- rules for a decision point that a browser may call (section 4).
+- what `context` holds, which AuthZEN leaves to the implementation: four values of
+  `reason` and three fact objects (section 2);
+- four [RFC 9457] problem types for a refused request, which AuthZEN does not cover
+  (section 3);
+- rules for a decision point whose caller is a browser, where AuthZEN assumes a trusted
+  caller (section 4).
 
 Feature flags are not part of mayi. An app checks a flag first, with
 [OpenFeature](https://openfeature.dev), and does not ask mayi about a feature that is
@@ -51,19 +56,19 @@ report it.
 1.1. One check is an AuthZEN Access Evaluation request ([§6][authzen]): `subject`,
 `action` and `resource`, all three required.
 
-1.2. Several checks are one AuthZEN Access Evaluations request ([§7][authzen]) with the
-`execute_all` semantic, which is AuthZEN's default: every check is answered, in the order
-asked. A client MUST NOT ask for another in `options.evaluations_semantic`, because a
-reader that is sent fewer answers than it asked for has none (6.3). A decision point MUST
-support `execute_all`. It MUST answer 400 to a semantic it does not support and MUST NOT
-fall back to another, as [AuthZEN's certification scenario][authzen-cert] has it.
+1.2. Several checks are one AuthZEN Access Evaluations request ([§7][authzen]). Sent
+without `options`, it has AuthZEN's default semantic, `execute_all`: every check is
+answered, in the order asked. A decision point MUST support it. AuthZEN's other two
+semantics are optional, as its [certification scenario][authzen-cert] has it: a decision
+point MUST answer 400 to a semantic it does not support and MUST NOT fall back to another.
+A mayi client asks with the default, because section 6 reads an answer to every check.
 
-1.3. A decision point MUST accept 100 evaluations in one request and MAY answer 400 to
-more. A client MUST NOT send more than 100 in one request.
-
-1.4. Everything else is as AuthZEN says. In particular a request without a required
+1.3. Everything else is as AuthZEN says. In particular a request without a required
 member is answered 400 (§10.1.1), a decision point returns the `X-Request-ID` it was sent
-(§10.1.3), and both sides ignore members they do not know (§10.1.1).
+(§10.1.3), and both sides ignore members they do not know (§10.1.1). AuthZEN sets no limit
+on the number of evaluations in a request, and neither does mayi: a decision point
+protects itself as AuthZEN asks (§11.7), and how many checks a client sends at once is a
+setting of the client.
 
 ```http
 POST /access/v1/evaluations
@@ -180,8 +185,8 @@ the person's own browser or app, the decision point is the only trusted party.
 4.1. It MUST take the person from the authenticated session. The request still carries
 `subject`, as AuthZEN requires, and a client sends its own. The decision point MUST
 reject, with 403, a request in which any `subject` is another person, whether it stands
-for the whole request or for one evaluation. A request that is also malformed, or that
-asks for another semantic (4.5), is answered 400.
+for the whole request or for one evaluation. A request that is also malformed is answered
+400.
 
 4.2. It MUST work out which tenant a resource belongs to. Nothing in the request selects
 the tenant.
@@ -192,10 +197,7 @@ MUST NOT change a decision: a client could send whatever earns a yes.
 4.4. It MUST answer only actions in its catalogue, each on the type of resource the action
 declares. Anything else has no answer (2.6).
 
-4.5. It MUST answer 400 to any semantic but `execute_all` (1.2). The others stop early,
-and a reader that is sent fewer answers than it asked for has none (6.3).
-
-4.6. Decisions sent to a client are advice on what to show. The server MUST decide again
+4.5. Decisions sent to a client are advice on what to show. The server MUST decide again
 on every request it serves.
 
 ## 5. Deciding
@@ -292,7 +294,7 @@ status and the title are not consulted.
 
 6.5. No answer is neither yes nor no. A client chooses whether to show or hide what it has
 no answer for; each app decides that once and writes it down. What a client shows is not
-access (4.6). A server MUST NOT serve a request it has no answer for: AuthZEN's decisions
+access (4.5). A server MUST NOT serve a request it has no answer for: AuthZEN's decisions
 "default to closed" (§7.2.1). It fails the request with an error of its own and not with
 one of the problems of section 3, which would say that the answer is no.
 
@@ -315,9 +317,13 @@ one of the problems of section 3, which would say that the answer is no.
   rejects the request.
 
 Producers MUST pass every `decide` case. Readers MUST pass every `read` case. A decision
-point a browser calls MUST pass every `request` case. The other rules about transport are
-for each implementation to test. A change to this specification lands with the cases that
-show it.
+point a browser calls MUST pass every `request` case. A change to this specification lands
+with the cases that show it.
+
+What a decision point takes from AuthZEN is tested by OpenID's
+[certification scenario][authzen-cert] for AuthZEN, at its Basic Core and Batch Core
+levels. That scenario asks about several people, so it is run with a trusted caller,
+without the rules of section 4.
 
 ## 8. Versioning
 
