@@ -1,27 +1,21 @@
 import {
-  type AnyRefusal,
   type Catalogue,
   type Client,
   type Decision,
   NoAnswer,
+  type Reason,
   type Refused,
   type Resource,
-  type StandardRefusal,
   type Subject,
 } from "@shutthegoatup/mayi";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, createElement, type Key, type ReactNode, useContext } from "react";
 
 /** A refusal for one reason, with that reason's facts. */
-export type RefusedFor<K extends R["reason"], R extends AnyRefusal = StandardRefusal> = Extract<
-  Refused<R>,
-  { readonly reason: K }
->;
+export type RefusedFor<R extends Reason> = Extract<Refused, { readonly reason: R }>;
 
 /** What one check shows for a reason: something to render, or a function of the refusal. */
-export type Shown<K extends R["reason"], R extends AnyRefusal = StandardRefusal> =
-  | ReactNode
-  | ((decision: RefusedFor<K, R>) => ReactNode);
+export type Shown<R extends Reason> = ReactNode | ((decision: RefusedFor<R>) => ReactNode);
 
 export interface MayIProviderProps<Default extends string> {
   /** What a check is about when it names no resource. */
@@ -34,23 +28,18 @@ export interface Options {
   readonly noAnswer?: "show" | "hide";
 }
 
-export type MayIProps<
-  C extends Catalogue,
-  Default extends string,
-  A extends keyof C & string,
-  R extends AnyRefusal = StandardRefusal,
-> = {
+export type MayIProps<C extends Catalogue, Default extends string, A extends keyof C & string> = {
   readonly do: A;
   // Without it, TypeScript refuses `<MayI {...props} />` in an app's own generic wrapper.
   readonly key?: Key | null | undefined;
   /** Shown when the answer is yes. */
   readonly children?: ReactNode;
-} & { readonly [K in R["reason"]]?: Shown<K, R> } & (C[A] extends Default
+} & { readonly [R in Reason]?: Shown<R> } & (C[A] extends Default
     ? { readonly on?: Resource<C[A]> | undefined }
     : { readonly on: Resource<C[A]> | undefined });
 
 /** A check as TanStack Query options: what the hook reads, and what a loader can ask ahead. */
-export interface CheckQuery<R extends AnyRefusal = StandardRefusal> {
+export interface CheckQuery {
   readonly queryKey: readonly [
     "mayi",
     subjectType: string | null,
@@ -59,20 +48,16 @@ export interface CheckQuery<R extends AnyRefusal = StandardRefusal> {
     resourceType: string,
     resourceId: string,
   ];
-  readonly queryFn: () => Promise<Decision<R>>;
+  readonly queryFn: () => Promise<Decision>;
 }
 
-export interface Bindings<
-  C extends Catalogue,
-  Default extends string,
-  R extends AnyRefusal = StandardRefusal,
-> {
+export interface Bindings<C extends Catalogue, Default extends string> {
   MayIProvider(props: MayIProviderProps<Default>): ReactNode;
   /**
    * Shows its children if the signed-in person may do the action. A refusal shows what the
    * check gives for its reason, or nothing, and never the children.
    */
-  MayI<A extends keyof C & string>(props: MayIProps<C, Default, A, R>): ReactNode;
+  MayI<A extends keyof C & string>(props: MayIProps<C, Default, A>): ReactNode;
   /**
    * The answer to a check, or `undefined` while there is none: neither yes nor no. A
    * resource given as `undefined` is one not known yet, which has no answer.
@@ -80,20 +65,18 @@ export interface Bindings<
   useMayI<A extends keyof C & string>(
     action: A,
     ...on: C[A] extends Default ? [resource?: Resource<C[A]> | undefined] : [resource: Resource<C[A]> | undefined]
-  ): Decision<R> | undefined;
+  ): Decision | undefined;
   readonly queries: {
     /** The key every answer is cached under: invalidate it when the answers may have changed. */
     readonly all: readonly ["mayi"];
-    check<A extends keyof C & string>(action: A, resource: Resource<C[A]>): CheckQuery<R>;
+    check<A extends keyof C & string>(action: A, resource: Resource<C[A]>): CheckQuery;
   };
 }
 
 /** No answer, because the check was asked for someone who is no longer signed in. */
 class PersonChanged extends NoAnswer {}
 
-type Untyped = Shown<string, AnyRefusal>;
-
-function shown(given: Untyped, decision: RefusedFor<string, AnyRefusal>): ReactNode {
+function shown<R extends Reason>(given: Shown<R> | undefined, decision: RefusedFor<R>): ReactNode {
   if (typeof given !== "function") return given;
   return createElement(Refusal, { key: decision.reason, render: () => given(decision) });
 }
@@ -108,22 +91,18 @@ function Refusal({ render }: { readonly render: () => ReactNode }): ReactNode {
  * leave out its resource if the action is done to a `defaultType`: it is then about the
  * provider's.
  */
-export function createMayI<
-  const C extends Catalogue,
-  const Default extends C[keyof C] & string,
-  R extends AnyRefusal = StandardRefusal,
->(
-  client: Client<C, R>,
+export function createMayI<const C extends Catalogue, const Default extends C[keyof C] & string>(
+  client: Client<C>,
   defaultType: Default,
   { noAnswer = "hide" }: Options = {},
-): Bindings<C, Default, R> {
+): Bindings<C, Default> {
   const Context = createContext<{ readonly resource: Resource } | undefined>(undefined);
 
   // The signatures above hold the catalogue's types. In here a check is any name on any
   // resource, and the client rejects what its catalogue does not hold.
-  const untyped: Client<Catalogue, AnyRefusal> = client;
+  const untyped: Client<Catalogue> = client;
 
-  function query(action: string, resource: Resource): CheckQuery<AnyRefusal> {
+  function query(action: string, resource: Resource): CheckQuery {
     const subject = untyped.subject();
     return {
       queryKey: ["mayi", subject?.type ?? null, subject?.id ?? null, action, resource.type, resource.id],
@@ -145,7 +124,7 @@ export function createMayI<
     }
   }
 
-  function useCheck(action: string, resource: Resource | undefined): Decision<AnyRefusal> | undefined {
+  function useCheck(action: string, resource: Resource | undefined): Decision | undefined {
     return useQuery({
       ...query(action, resource ?? { type: "", id: "" }),
       enabled: resource !== undefined && untyped.subject() !== undefined,
@@ -171,19 +150,31 @@ export function createMayI<
     return createElement(Context, { value: { resource: props.resource } }, props.children);
   }
 
-  function MayI(props: {
-    readonly do: string;
-    readonly on?: Resource | undefined;
-    readonly children?: ReactNode;
-  }): ReactNode {
+  function MayI(
+    props: { readonly do: string; readonly on?: Resource | undefined; readonly children?: ReactNode } & {
+      readonly [R in Reason]?: Shown<R>;
+    },
+  ): ReactNode {
     const decision = useMayI(props.do, ...("on" in props ? ([props.on] as const) : ([] as const)));
     if (!decision) return noAnswer === "show" ? props.children : null;
     if (decision.allowed) return props.children;
-    if (decision.reason === undefined) return null;
-    return shown((props as Readonly<Record<string, Untyped>>)[decision.reason], decision);
+    switch (decision.reason) {
+      case "permission":
+        return shown(props.permission, decision);
+      case "scope":
+        return shown(props.scope, decision);
+      case "standing":
+        return shown(props.standing, decision);
+      case "entitlement":
+        return shown(props.entitlement, decision);
+      case "quota":
+        return shown(props.quota, decision);
+      default:
+        return null;
+    }
   }
 
-  function useMayI(action: string, ...on: [resource?: Resource | undefined]): Decision<AnyRefusal> | undefined {
+  function useMayI(action: string, ...on: [resource?: Resource | undefined]): Decision | undefined {
     const provided = useContext(Context);
     if (on.length === 0 && !provided) {
       throw new Error(`mayi: ${action} names no resource and has no <MayIProvider> above it`);
@@ -191,6 +182,5 @@ export function createMayI<
     return useCheck(action, on.length === 0 ? provided?.resource : on[0]);
   }
 
-  // The client reads no refusal but those of R.
-  return { MayIProvider, MayI, useMayI, queries: { all: ["mayi"], check: query } } as Bindings<C, Default, R>;
+  return { MayIProvider, MayI, useMayI, queries: { all: ["mayi"], check: query } };
 }

@@ -38,32 +38,6 @@ if (!d.allowed) return forbidden(d);
 - **The app's own `fetch`.** Pass `fetch` to send the request the way the app's API calls
   are sent, with its credentials and its timeout. The client sets neither.
 
-## An app's own reasons
-
-mayi has five reasons: `permission`, `scope`, `standing`, `entitlement` and `quota`. An app
-whose server refuses for others says what they are, and gives each one's problem `type`:
-
-```ts
-import { createClient, type StandardRefusal } from "@shutthegoatup/mayi";
-
-type Refusal = StandardRefusal | { reason: "region"; region: { allowed: string } };
-
-export const mayi = createClient<typeof catalogue, Refusal>({
-  catalogue,
-  url: "/access/v1/evaluations",
-  subject,
-  reasons: { region: "https://app.example/problems/region" },
-});
-```
-
-`d.reason` is then one of `Refusal`'s, and one left out of `reasons` does not compile. A
-reason the client was not told of is a plain refusal. mayi checks the facts of its own
-reasons as they arrive, and takes the app's as they were sent.
-
-Where the app's API has a schema, generate `Refusal` from it. From OpenAPI, that is a
-`oneOf` of an object for each reason, with `reason` as its `discriminator`, which
-`openapi-typescript` writes as the union above: `components["schemas"]["Refusal"]`.
-
 ## A refusal from the API
 
 The server decides again when the request is made, and refuses with a problem that
@@ -75,8 +49,6 @@ import { refusalIn } from "@shutthegoatup/mayi";
 const refusal = await refusalIn(response); // undefined unless it is a mayi problem
 if (refusal?.reason === "quota") showLimit(refusal.quota);
 ```
-
-An app with reasons of its own passes the same list: `refusalIn<Refusal>(response, reasons)`.
 
 A refusal the page did not expect means the answers it holds are out of date.
 
@@ -105,9 +77,7 @@ With an answer that may be missing, guard on `if (!d?.allowed)`. A guard written
 - `readProblem(body)` reads the body of a refused API call, and gives `undefined` for a
   problem that is not mayi's.
 
-Each takes the app's own reasons as its last argument.
-
-They follow section 6 of [the specification](../../../spec/README.md) and are tested
+Each follows section 6 of [the specification](../../../spec/README.md) and is tested
 against its cases. What a reader shows is advice; the server decides again.
 
 Status: before 1.0, a minor version may break what the last one did.

@@ -58,18 +58,6 @@
           "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
         },
         {
-          "description": "A reason of the app's own (2.7).",
-          "type": "object",
-          "properties": {
-            "reason": {
-              "type": "string",
-              "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
-              "not": {"enum": ["permission", "scope", "standing", "entitlement", "quota"]}
-            }
-          },
-          "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
-        },
-        {
           "type": "object",
           "required": ["scope"],
           "properties": {"reason": {"const": "scope"}, "scope": {"$ref": "#/$defs/scope"}},

@@ -5,15 +5,21 @@ package problem
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/shutthegoatup/mayi"
 )
 
-// TypePrefix starts the type of every problem the specification defines. The reason follows
-// it. A reason of the app's own has a type of its own.
-const TypePrefix = mayi.ProblemTypePrefix
+// TypePrefix starts the type of every mayi problem. The reason follows it.
+const TypePrefix = "https://shutthegoatup.com/mayi/problems/"
+
+var titles = map[mayi.Reason]string{
+	mayi.ReasonPermission:  "Not permitted",
+	mayi.ReasonScope:       "Not in the token's scope",
+	mayi.ReasonStanding:    "Billing standing does not allow this",
+	mayi.ReasonEntitlement: "Not included in the plan",
+	mayi.ReasonQuota:       "Limit reached",
+}
 
 // ErrNotRefused means the decision is not a refusal, so there is no problem for it.
 var ErrNotRefused = errors.New("problem: the decision is not a refusal")
@@ -29,25 +35,42 @@ type Problem struct {
 // one, and the facts of the reason. It fails with [ErrNotRefused] for a decision that is
 // allowed or has no answer.
 func (p Problem) MarshalJSON() ([]byte, error) {
-	d := p.Decision
-	if !d.Refused() {
+	// Only a refusal has a reason.
+	title, ok := titles[p.Decision.Reason()]
+	if !ok {
 		return nil, ErrNotRefused
 	}
-	typ, title := d.Problem()
-	body, err := json.Marshal(struct {
-		Type   string `json:"type"`
-		Title  string `json:"title"`
-		Status int    `json:"status"`
-		Detail string `json:"detail,omitempty"`
-	}{typ, title, http.StatusForbidden, p.Detail})
-	if err != nil || d.Facts() == nil {
-		return body, err
+	type scope struct {
+		Required string `json:"required"`
 	}
-	facts, err := json.Marshal(d.Facts())
-	if err != nil {
-		return nil, err
+	type standing struct {
+		Stage string `json:"stage"`
 	}
-	return fmt.Appendf(body[:len(body)-1], ",%q:%s}", string(d.Reason()), facts), nil
+	type entitlement struct {
+		Feature string `json:"feature"`
+	}
+	body := struct {
+		Type        string       `json:"type"`
+		Title       string       `json:"title"`
+		Status      int          `json:"status"`
+		Detail      string       `json:"detail,omitempty"`
+		Scope       *scope       `json:"scope,omitempty"`
+		Standing    *standing    `json:"standing,omitempty"`
+		Entitlement *entitlement `json:"entitlement,omitempty"`
+		Quota       *mayi.Quota  `json:"quota,omitempty"`
+	}{Type: TypePrefix + string(p.Decision.Reason()), Title: title, Status: http.StatusForbidden, Detail: p.Detail}
+	switch p.Decision.Reason() {
+	case mayi.ReasonScope:
+		body.Scope = &scope{p.Decision.Scope()}
+	case mayi.ReasonStanding:
+		body.Standing = &standing{p.Decision.Stage()}
+	case mayi.ReasonEntitlement:
+		body.Entitlement = &entitlement{p.Decision.Feature()}
+	case mayi.ReasonQuota:
+		quota := p.Decision.Quota()
+		body.Quota = &quota
+	}
+	return json.Marshal(body)
 }
 
 // ServeHTTP writes the problem with status 403, and a refusal for a scope with the challenge
@@ -61,7 +84,7 @@ func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		status = http.StatusInternalServerError
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500}`)
 	}
-	if scope := p.Decision.Scope(); scope != "" && err == nil {
+	if scope := p.Decision.Scope(); scope != "" {
 		// A declared scope has no character that a quoted string escapes.
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+scope+`"`)
 	}

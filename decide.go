@@ -6,6 +6,22 @@ import (
 	"fmt"
 )
 
+// Reason is why a check was refused: the first of the five that fails, in this order.
+type Reason string
+
+const (
+	// ReasonPermission: the person may not do this to the resource.
+	ReasonPermission Reason = "permission"
+	// ReasonScope: the caller's token does not hold the scope the action needs.
+	ReasonScope Reason = "scope"
+	// ReasonStanding: the tenant's billing standing blocks the action.
+	ReasonStanding Reason = "standing"
+	// ReasonEntitlement: the tenant's plan does not include a feature the action needs.
+	ReasonEntitlement Reason = "entitlement"
+	// ReasonQuota: a limit the action counts against is used up.
+	ReasonQuota Reason = "quota"
+)
+
 // Block is something a billing standing stops a tenant doing.
 type Block string
 
@@ -128,7 +144,7 @@ func Scopes(scopes ...Scope) ScopeSet {
 // itself.
 func Unscoped() ScopeSet { return ScopeSet{known: true, unlimited: true} }
 
-// Has reports whether the caller is known to hold s.
+// Has reports whether the caller is known to hold s, or to be limited by no token.
 func (s ScopeSet) Has(scope Scope) bool {
 	_, ok := s.has[scope]
 	return ok || s.unlimited
@@ -141,8 +157,6 @@ type Inputs struct {
 	Standing   Standing
 	Features   FeatureSet
 	Usage      map[Limit]Usage
-	// Own is what is known for the app's own rules: [Rule.Known].
-	Own []Known
 }
 
 var (
@@ -166,38 +180,6 @@ const (
 	inputFeatures   input = "features"
 	inputUsage      input = "usage"
 )
-
-// inputOf names what a rule needs to know.
-func inputOf(r AnyRule) input {
-	switch r {
-	case RuleScope:
-		return inputScopes
-	case RuleStanding:
-		return inputStanding
-	case RuleEntitlement:
-		return inputFeatures
-	case RuleQuota:
-		return inputUsage
-	}
-	return input(r.reason())
-}
-
-// known is false for the zero value of this package's inputs, which is not known.
-func known(have any) bool {
-	switch h := have.(type) {
-	case unknown:
-		return false
-	case ScopeSet:
-		return h.known
-	case Standing:
-		return named(h.Stage)
-	case FeatureSet:
-		return h.known
-	case Usage:
-		return h.known
-	}
-	return true
-}
 
 // missingInputError is ErrMissingInput for one input, with why it is not known when a
 // source said why.
@@ -232,9 +214,10 @@ const (
 // Decision is the answer to a check: allowed, or refused for a reason with the facts of
 // that reason. Its zero value is no answer, which is neither.
 type Decision struct {
-	state decisionState
-	rule  AnyRule
-	facts any
+	state           decisionState
+	reason          Reason
+	name            string
+	used, hardLimit int64
 }
 
 // Allowed reports whether the answer is yes. Serve a request only when it is: it is false
@@ -246,52 +229,46 @@ func (d Decision) Allowed() bool { return d.state == allowed }
 func (d Decision) Refused() bool { return d.state == refused }
 
 // Reason is why the check was refused, and empty unless it was.
-func (d Decision) Reason() Reason {
-	if d.rule == nil {
-		return ""
-	}
-	return d.rule.reason()
-}
+func (d Decision) Reason() Reason { return d.reason }
 
 // Scope is the scope the caller's token lacks, when the reason is [ReasonScope].
 func (d Decision) Scope() string {
-	f, _ := d.facts.(ScopeFacts)
-	return f.Required
+	if d.reason != ReasonScope {
+		return ""
+	}
+	return d.name
 }
 
 // Stage is the billing stage that refused the check, when the reason is [ReasonStanding].
 func (d Decision) Stage() string {
-	f, _ := d.facts.(standingFacts)
-	return f.Stage
+	if d.reason != ReasonStanding {
+		return ""
+	}
+	return d.name
 }
 
 // Feature is the feature the plan lacks, when the reason is [ReasonEntitlement].
 func (d Decision) Feature() string {
-	f, _ := d.facts.(entitlementFacts)
-	return f.Feature
+	if d.reason != ReasonEntitlement {
+		return ""
+	}
+	return d.name
 }
 
 // Quota is the limit that is used up, when the reason is [ReasonQuota].
 func (d Decision) Quota() Quota {
-	if d.Reason() != ReasonQuota {
+	if d.reason != ReasonQuota {
 		return Quota{}
 	}
-	f, _ := d.facts.(Quota)
-	return f
+	return Quota{d.name, d.used, d.hardLimit}
 }
 
-// Problem is the type and title of the RFC 9457 problem that refuses a request for the
-// decision's reason, and empty unless it is a refusal. Package problem writes the whole.
-func (d Decision) Problem() (typ, title string) {
-	if d.rule == nil {
-		return "", ""
-	}
-	return d.rule.problem()
+// Quota is a limit that is used up, named as RFC 9425 names a quota's members.
+type Quota struct {
+	Name      string `json:"name"`
+	Used      int64  `json:"used"`
+	HardLimit int64  `json:"hardLimit"`
 }
-
-// Facts are what a refusal tells the client, as a struct to write as JSON, and nil if it is
-// not a refusal or its reason has none. [Rule.Facts] gives an app its own, typed.
-func (d Decision) Facts() any { return d.facts }
 
 // MarshalJSON returns the decision as the AuthZEN Decision the specification defines: the
 // reason and its facts in the context of a refusal, and an error there when there is no
@@ -301,15 +278,37 @@ func (d Decision) MarshalJSON() ([]byte, error) {
 	case allowed:
 		return []byte(`{"decision":true}`), nil
 	case refused:
-		reason := string(d.Reason())
-		if d.facts == nil {
-			return fmt.Appendf(nil, `{"decision":false,"context":{"reason":%q}}`, reason), nil
+		type scope struct {
+			Required string `json:"required"`
 		}
-		facts, err := json.Marshal(d.facts)
-		if err != nil {
-			return nil, err
+		type standing struct {
+			Stage string `json:"stage"`
 		}
-		return fmt.Appendf(nil, `{"decision":false,"context":{"reason":%q,%q:%s}}`, reason, reason, facts), nil
+		type entitlement struct {
+			Feature string `json:"feature"`
+		}
+		type context struct {
+			Reason      Reason       `json:"reason"`
+			Scope       *scope       `json:"scope,omitempty"`
+			Standing    *standing    `json:"standing,omitempty"`
+			Entitlement *entitlement `json:"entitlement,omitempty"`
+			Quota       *Quota       `json:"quota,omitempty"`
+		}
+		c := context{Reason: d.reason}
+		switch d.reason {
+		case ReasonScope:
+			c.Scope = &scope{d.name}
+		case ReasonStanding:
+			c.Standing = &standing{d.name}
+		case ReasonEntitlement:
+			c.Entitlement = &entitlement{d.name}
+		case ReasonQuota:
+			c.Quota = &Quota{d.name, d.used, d.hardLimit}
+		}
+		return json.Marshal(struct {
+			Decision bool    `json:"decision"`
+			Context  context `json:"context"`
+		}{Context: c})
 	}
 	return []byte(`{"decision":false,"context":{"error":{"message":"no answer"}}}`), nil
 }
@@ -321,20 +320,17 @@ func (d Decision) String() string {
 	case !d.Refused():
 		return "no answer"
 	}
-	switch f := d.facts.(type) {
-	case nil:
-		return "refused: " + string(d.Reason())
-	case ScopeFacts:
-		return fmt.Sprintf("refused: scope (%s)", f.Required)
-	case standingFacts:
-		return fmt.Sprintf("refused: standing (%s)", f.Stage)
-	case entitlementFacts:
-		return fmt.Sprintf("refused: entitlement (%s)", f.Feature)
-	case Quota:
-		return fmt.Sprintf("refused: quota (%s, %d of %d)", f.Name, f.Used, f.HardLimit)
-	default:
-		return fmt.Sprintf("refused: %s %+v", d.Reason(), f)
+	switch d.reason {
+	case ReasonScope:
+		return fmt.Sprintf("refused: scope (%s)", d.name)
+	case ReasonStanding:
+		return fmt.Sprintf("refused: standing (%s)", d.name)
+	case ReasonEntitlement:
+		return fmt.Sprintf("refused: entitlement (%s)", d.name)
+	case ReasonQuota:
+		return fmt.Sprintf("refused: quota (%s, %d of %d)", d.name, d.used, d.hardLimit)
 	}
+	return "refused: " + string(d.reason)
 }
 
 // Decide answers one check from what is known: section 5 of the specification. It reads
@@ -345,55 +341,58 @@ func (d Decision) String() string {
 // A check that is refused early needs nothing later: a person who is not permitted is
 // refused whatever else is not known.
 func Decide(a Action, r Resource, in Inputs) (Decision, error) {
-	return decide(a, r, in.Permission, func(rule AnyRule, need any) any {
-		switch rule {
-		case RuleScope:
-			return in.Scopes
-		case RuleStanding:
-			return in.Standing
-		case RuleEntitlement:
-			return in.Features
-		case RuleQuota:
-			return in.Usage[need.(Limit)]
-		}
-		for _, k := range in.Own {
-			if k.rule == rule {
-				return k.have
-			}
-		}
-		return unknown{}
-	})
-}
-
-// unknown stands for what is not known of a rule whose Have may have a zero value that is.
-type unknown struct{}
-
-// decide takes what is known from have, which gives unknown for what is not.
-func decide(a Action, r Resource, permitted Permission, have func(rule AnyRule, need any) any) (Decision, error) {
 	if a == (Action{}) {
 		return Decision{}, ErrUnknownAction
 	}
 	if r.Type != a.resource {
 		return Decision{}, wrongResource(a, r)
 	}
-	switch permitted {
+	switch in.Permission {
 	case Permitted:
 	case NotPermitted:
-		return Decision{state: refused, rule: permission}, nil
+		return Decision{state: refused, reason: ReasonPermission}, nil
 	default:
-		return Decision{}, &missingInputError{input: inputPermission}
+		return missing(inputPermission)
 	}
-	for _, step := range a.declared.steps {
-		h := have(step.rule, step.need)
-		if !known(h) {
-			return Decision{}, &missingInputError{input: inputOf(step.rule)}
+	if s, ok := a.Scope(); ok {
+		if !in.Scopes.known {
+			return missing(inputScopes)
 		}
-		facts, no, err := step.rule.refuse(step.need, h)
-		if err != nil {
-			return Decision{}, err
+		if !in.Scopes.Has(s) {
+			return Decision{state: refused, reason: ReasonScope, name: s.name}, nil
 		}
-		if no {
-			return Decision{state: refused, rule: step.rule, facts: facts}, nil
+	}
+	if a.access != Exempt {
+		if !named(in.Standing.Stage) {
+			return missing(inputStanding)
+		}
+		unknown := false
+		for _, b := range in.Standing.Blocks {
+			refuses, known := b.refuses(a.access)
+			if refuses {
+				return Decision{state: refused, reason: ReasonStanding, name: in.Standing.Stage}, nil
+			}
+			unknown = unknown || !known
+		}
+		if unknown {
+			return Decision{}, ErrUnknownBlock
+		}
+	}
+	if f, ok := a.Feature(); ok {
+		if !in.Features.known {
+			return missing(inputFeatures)
+		}
+		if !in.Features.Has(f) {
+			return Decision{state: refused, reason: ReasonEntitlement, name: f.name}, nil
+		}
+	}
+	if l, ok := a.Limit(); ok {
+		u := in.Usage[l]
+		if !u.known {
+			return missing(inputUsage)
+		}
+		if u.capped && u.used >= u.hardLimit {
+			return Decision{state: refused, reason: ReasonQuota, name: l.name, used: u.used, hardLimit: u.hardLimit}, nil
 		}
 	}
 	return Decision{state: allowed}, nil
@@ -401,6 +400,10 @@ func decide(a Action, r Resource, permitted Permission, have func(rule AnyRule, 
 
 func wrongResource(a Action, r Resource) error {
 	return fmt.Errorf("%w: %q is for %q, not %q", ErrWrongResource, a.name, a.resource, r.Type)
+}
+
+func missing(in input) (Decision, error) {
+	return Decision{}, &missingInputError{input: in}
 }
 
 // Resource is what the action is done to.

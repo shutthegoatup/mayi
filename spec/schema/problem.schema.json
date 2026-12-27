@@ -22,15 +22,6 @@
       "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
     },
     {
-      "description": "A reason of the app's own (3.7).",
-      "type": "object",
-      "properties": {
-        "type": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:", "not": {"type": "string", "pattern": "^https://shutthegoatup\\.com/mayi/problems/"}},
-        "title": {"type": "string", "minLength": 1}
-      },
-      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
-    },
-    {
       "type": "object",
       "required": ["scope"],
       "properties": {

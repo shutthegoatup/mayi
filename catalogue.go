@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"unicode/utf8"
 )
 
@@ -58,27 +57,6 @@ type Action struct {
 	scope          Scope
 	feature        Feature
 	limit          Limit
-	declared       *declaration
-}
-
-// declaration is what an action needs of each rule, in the catalogue's order. An action
-// points at it, so that actions compare with ==.
-type declaration struct {
-	needs map[AnyRule]any
-	steps []step
-	err   error
-}
-
-type step struct {
-	rule AnyRule
-	need any
-}
-
-func (a *Action) need(r AnyRule, need any) {
-	if _, twice := a.declared.needs[r]; twice && a.declared.err == nil {
-		a.declared.err = fmt.Errorf("action %q names two needs for the reason %q", a.name, r.reason())
-	}
-	a.declared.needs[r] = need
 }
 
 func (a Action) Name() string { return a.name }
@@ -98,58 +76,19 @@ func (a Action) Feature() (Feature, bool) { return a.feature, a.feature != Featu
 func (a Action) Limit() (Limit, bool) { return a.limit, a.limit != Limit{} }
 
 // Catalogue holds the actions an app declares, with the scopes, features and limits they
-// name, and the rules that may refuse them.
+// name.
 // Declare them in package variables: a mistake in a declaration panics as the program
 // starts.
 type Catalogue struct {
-	rules    []AnyRule
-	scopes   map[string]bool
 	actions  []Action
 	byName   map[string]Action
+	scopes   map[string]bool
 	features map[string]bool
 	limits   map[string]bool
 }
 
-// NewCatalogue makes a catalogue whose actions are refused by these rules, in this order,
-// once the person is permitted: that always comes first. With none it has this package's
-// own: [RuleScope], [RuleStanding], [RuleEntitlement] and [RuleQuota]. An app with a rule of
-// its own names every rule it uses:
-//
-//	mayi.NewCatalogue(mayi.RuleScope, recentSignIn, mayi.RuleQuota)
-//
-// Without [RuleStanding] no action's [Access] refuses it. It panics if a rule is not whole,
-// or two are for the same reason.
-func NewCatalogue(rules ...AnyRule) *Catalogue {
-	if len(rules) == 0 {
-		rules = standard()
-	}
-	types := map[string]bool{}
-	reasons := map[Reason]bool{}
-	for _, r := range rules {
-		if r == nil {
-			panic("mayi: a rule is nil")
-		}
-		if err := r.check(); err != nil {
-			panic("mayi: " + err.Error())
-		}
-		typ, _ := r.problem()
-		if reasons[r.reason()] || types[typ] {
-			panic(fmt.Sprintf("mayi: two rules have the reason %q or the type %q", r.reason(), typ))
-		}
-		reasons[r.reason()], types[typ] = true, true
-	}
-	return &Catalogue{rules: slices.Clone(rules), byName: map[string]Action{},
-		scopes: map[string]bool{}, features: map[string]bool{}, limits: map[string]bool{}}
-}
-
-// Reasons are why the catalogue's actions may be refused, in the order they are decided. An
-// app that describes them elsewhere, such as in its API's schema, tests that the two agree.
-func (c *Catalogue) Reasons() []Reason {
-	reasons := []Reason{ReasonPermission}
-	for _, r := range c.rules {
-		reasons = append(reasons, r.reason())
-	}
-	return reasons
+func NewCatalogue() *Catalogue {
+	return &Catalogue{byName: map[string]Action{}, scopes: map[string]bool{}, features: map[string]bool{}, limits: map[string]bool{}}
 }
 
 func named(name string) bool { return name != "" && utf8.ValidString(name) }
@@ -203,7 +142,9 @@ func Within(s Scope) ActionOption {
 		if s == (Scope{}) {
 			panic(fmt.Sprintf("mayi: action %q needs a scope that was not declared", a.name))
 		}
-		a.need(RuleScope, s)
+		if a.scope != (Scope{}) {
+			panic(fmt.Sprintf("mayi: action %q needs two scopes", a.name))
+		}
 		a.scope = s
 	}
 }
@@ -215,7 +156,9 @@ func Needs(f Feature) ActionOption {
 		if f == (Feature{}) {
 			panic(fmt.Sprintf("mayi: action %q needs a feature that was not declared", a.name))
 		}
-		a.need(RuleEntitlement, f)
+		if a.feature != (Feature{}) {
+			panic(fmt.Sprintf("mayi: action %q needs two features", a.name))
+		}
 		a.feature = f
 	}
 }
@@ -226,15 +169,16 @@ func Consumes(l Limit) ActionOption {
 		if l == (Limit{}) {
 			panic(fmt.Sprintf("mayi: action %q counts against a limit that was not declared", a.name))
 		}
-		a.need(RuleQuota, l)
+		if a.limit != (Limit{}) {
+			panic(fmt.Sprintf("mayi: action %q counts against two limits", a.name))
+		}
 		a.limit = l
 	}
 }
 
 // Action declares an action on a type of resource. It panics if the name or the resource
 // type is empty, the name is already declared, the access is not one of the four, or it
-// names a scope, feature or limit this catalogue does not declare, or needs a rule it does
-// not have.
+// names a scope, feature or limit this catalogue does not declare.
 func (c *Catalogue) Action(name, resource string, access Access, opts ...ActionOption) Action {
 	a, err := c.declare(name, resource, access, opts...)
 	if err != nil {
@@ -255,17 +199,9 @@ func (c *Catalogue) declare(name, resource string, access Access, opts ...Action
 	if _, dup := c.byName[name]; dup {
 		return Action{}, fmt.Errorf("action %q is declared twice", name)
 	}
-	a := Action{name: name, resource: resource, access: access, declared: &declaration{needs: map[AnyRule]any{}}}
+	a := Action{name: name, resource: resource, access: access}
 	for _, opt := range opts {
 		opt(&a)
-	}
-	if err := a.declared.err; err != nil {
-		return Action{}, err
-	}
-	for r := range a.declared.needs {
-		if !slices.Contains(c.rules, r) {
-			return Action{}, fmt.Errorf("action %q needs a rule for %q, which this catalogue does not have", name, r.reason())
-		}
 	}
 	if s, ok := a.Scope(); ok && !c.scopes[s.name] {
 		return Action{}, fmt.Errorf("action %q needs a scope this catalogue does not declare", name)
@@ -275,14 +211,6 @@ func (c *Catalogue) declare(name, resource string, access Access, opts ...Action
 	}
 	if l, ok := a.Limit(); ok && !c.limits[l.name] {
 		return Action{}, fmt.Errorf("action %q counts against a limit this catalogue does not declare", name)
-	}
-	if access != Exempt {
-		a.declared.needs[RuleStanding] = access
-	}
-	for _, r := range c.rules {
-		if need, ok := a.declared.needs[r]; ok {
-			a.declared.steps = append(a.declared.steps, step{r, need})
-		}
 	}
 	c.actions = append(c.actions, a)
 	c.byName[name] = a
@@ -338,13 +266,8 @@ type actionJSON struct {
 }
 
 // MarshalJSON writes the catalogue as the specification's cases hold one: its actions, each
-// with the scope, feature and limit it names. It fails for a catalogue with rules other than
-// this package's own, in their order: the form does not hold them, and whoever read it back
-// would allow what they refuse.
+// with the scope, feature and limit it names.
 func (c *Catalogue) MarshalJSON() ([]byte, error) {
-	if !slices.Equal(c.rules, standard()) {
-		return nil, errors.New("mayi: a catalogue with rules of its own has no JSON form")
-	}
 	out := make([]actionJSON, len(c.actions))
 	for i, a := range c.actions {
 		out[i] = actionJSON{Name: a.name, Resource: a.resource, Access: a.access.String()}

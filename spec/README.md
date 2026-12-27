@@ -4,8 +4,8 @@ Status: draft.
 
 mayi answers "may I?" for a person acting on a resource and, when the answer is no, gives
 one coarse reason an app can switch on: the person's permission, the scope of the token they
-lent, the tenant's billing standing, its plan, a quota, or a reason of the app's own. The app uses the reason to choose what to show: nothing, a payment
-notice, an upsell, or a limit message. mayi decides; the app sells.
+lent, the tenant's billing standing, its plan, or a quota. The app uses the reason to choose
+what to show: nothing, a payment notice, an upsell, or a limit message. mayi decides; the app sells.
 
 mayi is a profile of the [OpenID AuthZEN Authorization API 1.0][authzen]. Its API is
 AuthZEN's, unchanged: a client that knows only AuthZEN can call a mayi decision point, and
@@ -13,7 +13,7 @@ a mayi client can call any AuthZEN decision point, whose denials it reads as pla
 refusals (6.2). mayi adds:
 
 - what `context` holds, which AuthZEN leaves to the implementation: five values of
-  `reason`, four fact objects, and how an app adds its own (section 2);
+  `reason` and four fact objects (section 2);
 - five [RFC 9457] problem types for a refused request, which AuthZEN does not cover
   (section 3);
 - rules for a decision point whose caller is a browser, where AuthZEN assumes a trusted
@@ -105,11 +105,11 @@ in this order. It MUST NOT carry `error`.
 | 5 | `quota` | a limit the action counts against is used up | `quota.name`, `quota.used`, `quota.hardLimit` |
 
 The person comes first so that facts about a tenant reach only people who could otherwise
-act. No producer may put another reason before it. Someone who may not invite members is told `permission`, and learns nothing about seats or
-billing.
+act. Someone who may not invite members is told `permission`, and learns nothing about seats
+or billing.
 
-2.3. A refusal for `scope`, `standing`, `entitlement` or `quota` MUST carry the member of that name
-with exactly the facts in the table, and MUST NOT carry the facts of another reason. A
+2.3. A refusal for `scope`, `standing`, `entitlement` or `quota` MUST carry the member of
+that name with exactly the facts in the table, and MUST NOT carry the facts of another reason. A
 refusal for `permission` MUST NOT carry facts.
 
 - `scope.required` is the scope the token lacks, a `scope-token` of [RFC 6749] (§3.3).
@@ -134,20 +134,6 @@ not in the catalogue, an action asked on another type of resource than it declar
 missing input, and a block the producer does not know. mayi defines no members of `error`.
 No answer for one check MUST NOT fail the others in the request.
 
-2.7. **An app's own reasons.** An app MAY refuse for reasons this section does not define,
-such as a sign-in that is too old. For each it chooses:
-
-- a name, a letter followed by letters, digits and `_`, which is none of the five and none
-  of the names a decision, a problem or a component already uses: `allowed`, `children`,
-  `context`, `decision`, `detail`, `do`, `error`, `instance`, `key`, `metadata`, `on`,
-  `reason`, `ref`, `status`, `title` and `type`;
-- its facts, an object held in the member of that name, or none;
-- its place in the order, and that of whichever of the other four the app uses. `permission`
-  is always first.
-
-An app describes its reasons where it describes its API, such as an OpenAPI document. 2.3
-to 2.6 apply to them as to the five.
-
 ```json
 { "decision": false, "context": { "reason": "permission" } }
 { "decision": false, "context": { "reason": "standing", "standing": { "stage": "read_only" } } }
@@ -170,7 +156,7 @@ extension members are the reason's facts, exactly as in the decision.
 | `https://shutthegoatup.com/mayi/problems/entitlement` | `Not included in the plan` | `entitlement` |
 | `https://shutthegoatup.com/mayi/problems/quota` | `Limit reached` | `quota` |
 
-3.2. The response status and the `status` member MUST be 403, for every reason: the server
+3.2. The response status and the `status` member MUST be 403, for all five: the server
 "understood the request but refuses to fulfill it" ([RFC 9110 §15.5.4][rfc9110-403]). 402
 is "reserved for future use" ([§15.5.3][rfc9110-402]).
 
@@ -188,9 +174,6 @@ written the same way.
 3.6. A refusal for `scope` SHOULD carry the challenge of [RFC 6750] (§3.1), so that an OAuth
 client that knows nothing of mayi can ask for the scope:
 `WWW-Authenticate: Bearer error="insufficient_scope", scope="projects:write"`.
-
-3.7. A reason of the app's own has a `type` and a `title` of the app's own. The `type` is an
-absolute URI and MUST NOT start with `https://shutthegoatup.com/mayi/problems/`.
 
 ```http
 POST /api/v1/studios/st_9/members
@@ -270,10 +253,7 @@ producer takes these steps in order and stops at the first that settles it:
 5. The action counts against a `limit` that has a `hardLimit`, and `used ≥ hardLimit`:
    refuse with `quota`, naming the limit and giving its `used` and `hardLimit`.
 
-Otherwise the check is allowed. An app with reasons of its own takes a step for each, in the
-order it chose (2.7), and one that leaves out any of steps 2 to 5 has no action that needs it.
-
-A limit with no `hardLimit` never refuses, and one whose
+Otherwise the check is allowed. A limit with no `hardLimit` never refuses, and one whose
 `hardLimit` is 0 always does. A tenant at or over its limit, as after a downgrade, cannot
 add more.
 
@@ -313,19 +293,15 @@ A reader MUST conclude as this section says.
 
 A reader keeps the reason and its facts as 2.3 lists them, and ignores every other member.
 
-A reader MAY be told an app's own reasons (2.7), by name and problem `type`. It then reads
-each as a reason too, with the object in the member of its name, if there is one, as its
-facts. It takes those facts as they were sent.
-
 6.2. A reader MUST NOT treat a plain refusal as `scope`, `standing`, `entitlement` or
-`quota`. It knows of nothing to ask for, pay for, buy or free up. A deny from an AuthZEN decision point that
-does not know mayi reads as a plain refusal.
+`quota`. It knows of nothing to ask for, pay for, buy or free up. A deny from an AuthZEN
+decision point that does not know mayi reads as a plain refusal.
 
 6.3. An Evaluations response is read item by item, in the order asked. If `evaluations` is
 not an array of as many items as were asked, every check has no answer.
 
 6.4. A problem is a mayi refusal if it is an object whose `type` is one of the five in
-3.1, or of an app's own reason it was told. It is read as that reason, with the extension members as its facts, and as a plain
+3.1. It is read as that reason, with the extension members as its facts, and as a plain
 refusal if they are not well formed. Any other `type` that starts with
 `https://shutthegoatup.com/mayi/problems/` is a plain refusal: a reason this reader does
 not know yet. Any other problem is not mayi's, and the reader leaves it to its caller. The
@@ -350,7 +326,7 @@ one of the problems of section 3, which would say that the answer is no.
 - A `read` case gives a decision, an Evaluations response to a number of `checks`, or a
   problem, and what a reader MUST conclude: `allowed`; `refused`, with the reason and its
   facts, or with neither for a plain refusal; `no_answer`; or, for a problem that is not
-  mayi's, `not_mayi`. The reader is told of no reasons beyond the five.
+  mayi's, `not_mayi`.
 - A `request` case gives the session's person and a request, and the status a decision
   point a browser calls MUST answer: 200 when it answers the checks, 400 or 403 when it
   rejects the request.

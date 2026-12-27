@@ -45,14 +45,3 @@ export async function guard(): Promise<string> {
   // A decision from a client is a yes or a no: no answer was thrown.
   return d.allowed ? "allowed" : (d.reason ?? "refused");
 }
-
-type Refusal = { reason: "permission" } | { reason: "mfa" };
-const options = { catalogue, url: "/access/v1/evaluations", subject: () => undefined };
-export const withOwn: Client<typeof catalogue, Refusal> = createClient<typeof catalogue, Refusal>({
-  ...options,
-  reasons: { mfa: "urn:app:mfa" },
-});
-// @ts-expect-error a client of an app with reasons of its own is told what they are
-export const untold: unknown = createClient<typeof catalogue, Refusal>(options);
-// @ts-expect-error and a client of one without is not
-export const invented: unknown = createClient({ ...options, reasons: { mfa: "urn:app:mfa" } });
