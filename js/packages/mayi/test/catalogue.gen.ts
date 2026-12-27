@@ -4,6 +4,7 @@
 export const catalogue = {
   "project.read": "project",
   "project.update": "project",
+  "project.delete": "project",
   "members.invite": "studio",
   "custom_domain.set": "studio",
   "export.create": "studio",

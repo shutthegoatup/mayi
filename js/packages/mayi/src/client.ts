@@ -1,4 +1,11 @@
-import { type Decision, readEvaluations } from "./read.ts";
+import {
+  type AnyRefusal,
+  type Decision,
+  type OwnReasons,
+  type Reason,
+  readEvaluations,
+  type StandardRefusal,
+} from "./read.ts";
 
 /** Each action an app declares, and the type of resource it is done to. */
 export type Catalogue = Readonly<Record<string, string>>;
@@ -24,7 +31,7 @@ export type Fetch = (
   init: { method: "POST"; headers: Record<string, string>; body: string },
 ) => Promise<{ readonly status: number; json(): Promise<unknown> }>;
 
-export interface ClientOptions<C extends Catalogue> {
+export type ClientOptions<C extends Catalogue, R extends AnyRefusal = StandardRefusal> = {
   /** The app's actions, as its Go catalogue writes them for TypeScript. */
   readonly catalogue: C;
   /** The Access Evaluations endpoint of the app's own server. */
@@ -38,7 +45,19 @@ export interface ClientOptions<C extends Catalogue> {
   readonly fetch?: Fetch;
   /** The most checks in one request, which is the server's own limit. Default: 100. */
   readonly maxEvaluations?: number;
-}
+} & ([Exclude<R["reason"], Reason>] extends [never]
+  ? { readonly reasons?: Readonly<Record<string, never>> | undefined }
+  : {
+      /** The app's own reasons, each with its problem's `type`. Any other is a plain refusal. */
+      readonly reasons: OwnReasons<R>;
+    });
+
+// A reason is a member of a decision and a prop of a component, which have these already. The
+// server refuses the names too.
+const taken = new Set(
+  ("permission scope standing entitlement quota allowed children context decision detail do error " +
+    "instance key metadata on reason ref status title type").split(" "),
+);
 
 /**
  * A check has no answer: neither yes nor no. The server could not say, or could not be
@@ -48,7 +67,7 @@ export class NoAnswer extends Error {
   override readonly name = "NoAnswer";
 }
 
-export interface Client<C extends Catalogue> {
+export interface Client<C extends Catalogue, R extends AnyRefusal = StandardRefusal> {
   readonly catalogue: C;
   /** The signed-in person, as the options' `subject` gives them now. */
   subject(): Subject | undefined;
@@ -60,13 +79,13 @@ export interface Client<C extends Catalogue> {
    * neither yes nor no is never read as either. An action the catalogue does not hold,
    * a resource of another type than the action's, or one without an id is a `TypeError`.
    */
-  check<A extends keyof C & string>(action: A, resource: Resource<C[A]>): Promise<Decision>;
+  check<A extends keyof C & string>(action: A, resource: Resource<C[A]>): Promise<Decision<R>>;
 }
 
 interface Waiting {
   readonly action: string;
   readonly resource: Resource;
-  readonly waiters: { resolve(decision: Decision): void; reject(error: unknown): void }[];
+  readonly waiters: { resolve(decision: Decision<AnyRefusal>): void; reject(error: unknown): void }[];
 }
 
 /** One person's checks, by what each asks. */
@@ -75,11 +94,21 @@ interface Batch {
   readonly checks: Map<string, Waiting>;
 }
 
-export function createClient<const C extends Catalogue>(options: ClientOptions<C>): Client<C> {
+/**
+ * Makes a client for the app's own server. An app with reasons of its own says what they are,
+ * `createClient<typeof catalogue, Refusal>`, and gives `reasons`.
+ */
+export function createClient<const C extends Catalogue, R extends AnyRefusal = StandardRefusal>(
+  options: ClientOptions<C, R>,
+): Client<C, R> {
   const { catalogue, url } = options;
   const max = options.maxEvaluations ?? 100;
   if (!Number.isSafeInteger(max) || max < 1) {
     throw new TypeError("mayi: maxEvaluations is a whole number above zero");
+  }
+  const own: Readonly<Record<string, string>> = { ...options.reasons };
+  for (const name of Object.keys(own)) {
+    if (taken.has(name)) throw new TypeError(`mayi: ${name} cannot be a reason of the app's own`);
   }
   // Looked up when used, so that a fetch the app replaces later is the one called.
   const send: Fetch = options.fetch ?? ((to, init) => globalThis.fetch(to, init));
@@ -88,7 +117,7 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
 
   function settle(
     asked: readonly Waiting[],
-    answers: readonly (Decision | undefined)[],
+    answers: readonly (Decision<AnyRefusal> | undefined)[],
     cause?: unknown,
   ): void {
     asked.forEach((check, i) => {
@@ -112,7 +141,7 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
       });
       // Anything but a 200 is the request failing, which answers nothing: it is not a refusal.
       if (response.status !== 200) throw new Error(`mayi: the server answered ${response.status}`);
-      settle(asked, readEvaluations(await response.json(), asked.length));
+      settle(asked, readEvaluations<AnyRefusal>(await response.json(), asked.length, own));
     } catch (cause) {
       settle(asked, [], cause);
     }
@@ -163,14 +192,14 @@ export function createClient<const C extends Catalogue>(options: ClientOptions<C
       } catch (cause) {
         return Promise.reject(new NoAnswer(`mayi: no answer to ${action}`, { cause }));
       }
-      return new Promise<Decision>((resolve, reject) => {
+      return new Promise<Decision<R>>((resolve, reject) => {
         const key = JSON.stringify([action, resource.type, resource.id]);
         let check = batch.checks.get(key);
         if (!check) {
           check = { action, resource: { type: resource.type, id: resource.id }, waiters: [] };
           batch.checks.set(key, check);
         }
-        check.waiters.push({ resolve, reject });
+        check.waiters.push({ resolve: (decision) => resolve(decision as Decision<R>), reject });
       });
     },
   };

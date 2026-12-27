@@ -18,7 +18,7 @@ declare const loading: typeof project | undefined;
 export const page: ReactNode = (
   <MayIProvider resource={studio}>
     <MayI do="members.invite">invite</MayI>
-    <MayI do="plan.change" on={{ type: "studio", id: "st_8" }} rbac="ask an owner" />
+    <MayI do="plan.change" on={{ type: "studio", id: "st_8" }} permission="ask an owner" />
     <MayI do="project.update" on={project} />
     <MayI do="project.update" on={loading} />
     <MayI do="members.invite" quota={(d) => `${d.quota.used} of ${d.quota.hardLimit}`} standing={null} />
@@ -48,8 +48,8 @@ export const unnamed: ReactNode = <MayI do="project.update" />;
 // @ts-expect-error members are invited to a studio, not a project
 export const wrongKind: ReactNode = <MayI do="members.invite" on={project} />;
 // @ts-expect-error a refusal for the person carries no quota
-export const wrongFacts: ReactNode = <MayI do="members.invite" rbac={(d) => d.quota.used} />;
-// @ts-expect-error there are four reasons, and no fifth to show something for
+export const wrongFacts: ReactNode = <MayI do="members.invite" permission={(d) => d.quota.used} />;
+// @ts-expect-error not a reason of mayi's, and the client was told of no others
 export const fifth: ReactNode = <MayI do="members.invite" region="elsewhere" />;
 
 // @ts-expect-error what one reason shows is not given another's refusal
@@ -88,3 +88,35 @@ export const wrongQuery: CheckQuery = queries.check("project.read", studio);
 
 // @ts-expect-error the catalogue does nothing to an invoice
 export const noSuchKind: unknown = createMayI(client, "invoice");
+
+type Refusal =
+  | { reason: "permission" }
+  | { reason: "mfa" }
+  | { reason: "region"; region: { allowed: string } };
+const ownClient = createClient<typeof catalogue, Refusal>({
+  catalogue,
+  url: "/access/v1/evaluations",
+  subject: () => undefined,
+  reasons: { mfa: "urn:app:mfa", region: "urn:app:region" },
+});
+const app = createMayI(ownClient, "studio");
+export const ownReasons: ReactNode = (
+  <app.MayI do="members.invite" mfa={<p>confirm it is you</p>} region={(d) => d.region.allowed} permission="ask" />
+);
+// @ts-expect-error not a reason this app has
+export const notOurs: ReactNode = <app.MayI do="members.invite" quota="full" />;
+// @ts-expect-error a refusal for the region carries no quota
+export const notItsFacts: ReactNode = <app.MayI do="members.invite" region={(d) => d.quota.used} />;
+
+// An app that wants every reason decided says so once, and a new one stops this compiling.
+type Decided = { [K in Refusal["reason"]]: ReactNode };
+const everywhere: Decided = { permission: null, mfa: "confirm it is you", region: null };
+export function OwnGate<A extends keyof typeof catalogue & string>(
+  props: MayIProps<typeof catalogue, "studio", A, Refusal>,
+): ReactNode {
+  return <app.MayI {...everywhere} {...props} />;
+}
+export function region(): string | undefined {
+  const d = app.useMayI("members.invite");
+  return d && !d.allowed && d.reason === "region" ? d.region.allowed : undefined;
+}

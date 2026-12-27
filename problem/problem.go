@@ -5,20 +5,15 @@ package problem
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/shutthegoatup/mayi"
 )
 
-// TypePrefix starts the type of every mayi problem. The reason follows it.
-const TypePrefix = "https://shutthegoatup.com/mayi/problems/"
-
-var titles = map[mayi.Reason]string{
-	mayi.ReasonRBAC:        "Not permitted",
-	mayi.ReasonStanding:    "Billing standing does not allow this",
-	mayi.ReasonEntitlement: "Not included in the plan",
-	mayi.ReasonQuota:       "Limit reached",
-}
+// TypePrefix starts the type of every problem the specification defines. The reason follows
+// it. A reason of the app's own has a type of its own.
+const TypePrefix = mayi.ProblemTypePrefix
 
 // ErrNotRefused means the decision is not a refusal, so there is no problem for it.
 var ErrNotRefused = errors.New("problem: the decision is not a refusal")
@@ -34,39 +29,29 @@ type Problem struct {
 // one, and the facts of the reason. It fails with [ErrNotRefused] for a decision that is
 // allowed or has no answer.
 func (p Problem) MarshalJSON() ([]byte, error) {
-	// Only a refusal has a reason.
-	title, ok := titles[p.Decision.Reason()]
-	if !ok {
+	d := p.Decision
+	if !d.Refused() {
 		return nil, ErrNotRefused
 	}
-	type standing struct {
-		Stage string `json:"stage"`
+	typ, title := d.Problem()
+	body, err := json.Marshal(struct {
+		Type   string `json:"type"`
+		Title  string `json:"title"`
+		Status int    `json:"status"`
+		Detail string `json:"detail,omitempty"`
+	}{typ, title, http.StatusForbidden, p.Detail})
+	if err != nil || d.Facts() == nil {
+		return body, err
 	}
-	type entitlement struct {
-		Feature string `json:"feature"`
+	facts, err := json.Marshal(d.Facts())
+	if err != nil {
+		return nil, err
 	}
-	body := struct {
-		Type        string       `json:"type"`
-		Title       string       `json:"title"`
-		Status      int          `json:"status"`
-		Detail      string       `json:"detail,omitempty"`
-		Standing    *standing    `json:"standing,omitempty"`
-		Entitlement *entitlement `json:"entitlement,omitempty"`
-		Quota       *mayi.Quota  `json:"quota,omitempty"`
-	}{Type: TypePrefix + string(p.Decision.Reason()), Title: title, Status: http.StatusForbidden, Detail: p.Detail}
-	switch p.Decision.Reason() {
-	case mayi.ReasonStanding:
-		body.Standing = &standing{p.Decision.Stage()}
-	case mayi.ReasonEntitlement:
-		body.Entitlement = &entitlement{p.Decision.Feature()}
-	case mayi.ReasonQuota:
-		quota := p.Decision.Quota()
-		body.Quota = &quota
-	}
-	return json.Marshal(body)
+	return fmt.Appendf(body[:len(body)-1], ",%q:%s}", string(d.Reason()), facts), nil
 }
 
-// ServeHTTP writes the problem with status 403. A decision that is not a refusal gets a
+// ServeHTTP writes the problem with status 403, and a refusal for a scope with the challenge
+// that tells an OAuth client which to ask for. A decision that is not a refusal gets a
 // plain 500 instead: no answer must not read as "no", and an allowed request has no
 // business here.
 func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
@@ -75,6 +60,10 @@ func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	if err != nil {
 		status = http.StatusInternalServerError
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500}`)
+	}
+	if scope := p.Decision.Scope(); scope != "" && err == nil {
+		// A declared scope has no character that a quoted string escapes.
+		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+scope+`"`)
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)

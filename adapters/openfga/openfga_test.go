@@ -146,17 +146,17 @@ func TestAHierarchyDecidesWhoIsPermitted(t *testing.T) {
 	}{
 		{"eve", update, project("top"), "allowed"},
 		{"eve", update, project("deep"), "allowed"},
-		{"eve", update, project("other"), "refused: rbac"},
+		{"eve", update, project("other"), "refused: permission"},
 		{"adam", update, project("other"), "allowed"},
 		{"olive", update, project("deep"), "allowed"},
-		{"sam", update, project("deep"), "refused: rbac"},
-		{"noor", update, project("top"), "refused: rbac"},
-		{"eve", update, project("nowhere"), "refused: rbac"},
+		{"sam", update, project("deep"), "refused: permission"},
+		{"noor", update, project("top"), "refused: permission"},
+		{"eve", update, project("nowhere"), "refused: permission"},
 		// Only someone who may invite is told that the seats are taken.
 		{"adam", invite, studio("st_1"), "refused: quota (seats, 5 of 5)"},
 		{"olive", invite, studio("st_1"), "refused: quota (seats, 5 of 5)"},
-		{"eve", invite, studio("st_1"), "refused: rbac"},
-		{"sam", invite, studio("st_1"), "refused: rbac"},
+		{"eve", invite, studio("st_1"), "refused: permission"},
+		{"sam", invite, studio("st_1"), "refused: permission"},
 	}
 	queries := make([]mayi.Query, len(tests))
 	for i, tt := range tests {
@@ -186,7 +186,7 @@ func TestOneHundredAndTwentyChecksAreThreeBatches(t *testing.T) {
 			facts = append(facts, "project:"+id+"#workspace@workspace:w_1")
 			want = append(want, "allowed")
 		} else {
-			want = append(want, "refused: rbac")
+			want = append(want, "refused: permission")
 		}
 	}
 	f := start(t, facts...)
@@ -208,7 +208,7 @@ func TestAnIDOpenFGACannotHoldTakesNoOtherAnswerAway(t *testing.T) {
 	checker := f.checker(t, f)
 	for _, id := range []string{"a b", "a\tb", strings.Repeat("x", 300), "a:b", "a#b", "*", "a\x00b"} {
 		decisions, err := checker.CheckAll(t.Context(), updates(user("eve"), "ok", id, "nowhere"))
-		if got, want := words(decisions), []string{"allowed", "no answer", "refused: rbac"}; !slices.Equal(got, want) {
+		if got, want := words(decisions), []string{"allowed", "no answer", "refused: permission"}; !slices.Equal(got, want) {
 			t.Errorf("%.20q: got %v, want %v", id, got, want)
 		}
 		if !errors.Is(err, mayi.ErrMissingInput) {

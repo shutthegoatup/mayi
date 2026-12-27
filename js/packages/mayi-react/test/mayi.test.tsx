@@ -23,7 +23,7 @@ const studio = { type: "studio", id: "st_9" } as const;
 const project = (id: string) => ({ type: "project", id }) as const;
 
 const yes = { decision: true };
-const notTheirs = { decision: false, context: { reason: "rbac" } };
+const notTheirs = { decision: false, context: { reason: "permission" } };
 const readOnly = { decision: false, context: { reason: "standing", standing: { stage: "read_only" } } };
 const notInPlan = {
   decision: false,
@@ -44,7 +44,7 @@ const oneOfEach: Record<string, unknown> = {
 const byAction = (check: Check) => oneOfEach[check.action.name] ?? yes;
 
 const everything = {
-  rbac: <p>ask an owner</p>,
+  permission: <p>ask an owner</p>,
   standing: ({ standing }: RefusedFor<"standing">) => <p>pay: {standing.stage}</p>,
   entitlement: ({ entitlement }: RefusedFor<"entitlement">) => <p>buy {entitlement.feature}</p>,
   quota: ({ quota }: RefusedFor<"quota">) => (
@@ -237,6 +237,42 @@ test("a function given for a reason may use hooks", async () => {
   await answered();
 
   expect(shown()).toEqual(["seats all taken"]);
+});
+
+test("an app's own reason shows what the check gives for it, and one it was not told of nothing", async () => {
+  type Refusal = { reason: "permission" } | { reason: "mfa" } | { reason: "region"; region: { allowed: string } };
+  const contexts: Record<string, object> = {
+    "members.invite": { reason: "region", region: { allowed: "eu" } },
+    "plan.change": { reason: "mfa" },
+    "export.create": { reason: "children" },
+    "support.call": { reason: "toString" },
+  };
+  const client = createClient<typeof catalogue, Refusal>({
+    catalogue,
+    url: "/",
+    subject: () => u42,
+    reasons: { mfa: "urn:app:mfa", region: "urn:app:region" },
+    fetch: async (_url, init) => {
+      const { evaluations }: Sent = JSON.parse(init.body);
+      const answers = evaluations.map((check) => ({ decision: false, context: contexts[check.action.name] }));
+      return { status: 200, json: async () => ({ evaluations: answers }) };
+    },
+  });
+  const { MayI } = createMayI(client, "studio");
+  const { show } = page();
+  const shows = { mfa: <p>confirm</p>, region: (d: { region: { allowed: string } }) => <p>only {d.region.allowed}</p> };
+  show(
+    <>
+      {(["members.invite", "plan.change", "export.create", "support.call"] as const).map((action) => (
+        <MayI key={action} do={action} on={studio} {...shows}>
+          <p>the children</p>
+        </MayI>
+      ))}
+    </>,
+  );
+  await answered();
+
+  expect(shown()).toEqual(["only eu", "confirm"]);
 });
 
 test("needs no provider when the check names its resource", async () => {

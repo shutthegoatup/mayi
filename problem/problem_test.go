@@ -42,8 +42,8 @@ func TestARefusalIsWrittenAsItsProblem(t *testing.T) {
 		change       func(*mayi.Inputs)
 		start, facts string
 	}{
-		"rbac": {func(in *mayi.Inputs) { in.Permission = mayi.NotPermitted },
-			`{"type":"https://shutthegoatup.com/mayi/problems/rbac","title":"Not permitted","status":403`, ``},
+		"permission": {func(in *mayi.Inputs) { in.Permission = mayi.NotPermitted },
+			`{"type":"https://shutthegoatup.com/mayi/problems/permission","title":"Not permitted","status":403`, ``},
 		"standing": {func(in *mayi.Inputs) {
 			in.Standing = mayi.Standing{Stage: "read_only", Blocks: []mayi.Block{mayi.BlockWrites}}
 		}, `{"type":"https://shutthegoatup.com/mayi/problems/standing","title":"Billing standing does not allow this","status":403`,
@@ -75,6 +75,49 @@ func TestARefusalIsWrittenAsItsProblem(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAScopeRefusalChallengesAnOAuthClient(t *testing.T) {
+	c := mayi.NewCatalogue()
+	remove := c.Action("project.delete", "studio", mayi.Exempt, mayi.Within(c.Scope("projects:write")))
+	for want, in := range map[string]mayi.Inputs{
+		`Bearer error="insufficient_scope", scope="projects:write"`: {Permission: mayi.Permitted, Scopes: mayi.Scopes()},
+		"": {Permission: mayi.NotPermitted, Scopes: mayi.Scopes()},
+	} {
+		d, err := mayi.Decide(remove, studio, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		problem.Write(rec, d)
+		if got := rec.Header().Get("WWW-Authenticate"); got != want || rec.Code != http.StatusForbidden {
+			t.Errorf("%v: status %d, challenge %q, want %q", d, rec.Code, got, want)
+		}
+	}
+}
+
+func TestAnOwnReasonHasAProblemOfItsOwn(t *testing.T) {
+	type facts struct {
+		Allowed string `json:"allowed"`
+	}
+	region := &mayi.Rule[string, string, facts]{Reason: "region", Title: "Not in this region", Type: "urn:app:region",
+		Refuse: func(want, have string) (*facts, error) {
+			if want == have {
+				return nil, nil
+			}
+			return &facts{want}, nil
+		}}
+	c := mayi.NewCatalogue(region)
+	move := c.Action("data.move", "studio", mayi.Write, region.Needs("eu"))
+	d, err := mayi.Decide(move, studio, mayi.Inputs{Permission: mayi.Permitted, Own: []mayi.Known{region.Known("us")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(problem.Problem{Decision: d, Detail: "x"})
+	want := `{"type":"urn:app:region","title":"Not in this region","status":403,"detail":"x","region":{"allowed":"eu"}}`
+	if err != nil || string(got) != want {
+		t.Fatalf("got %s (error %v)\nwant %s", got, err, want)
 	}
 }
 

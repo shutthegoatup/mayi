@@ -42,7 +42,7 @@ does, which matters [when the person changes](#when-the-person-changes).
   do="members.invite"
   standing={<PayYourBill />}
   quota={(d) => <SeatsFull used={d.quota.used} of={d.quota.hardLimit} />}
-  rbac={<AskAnOwner />}
+  permission={<AskAnOwner />}
 >
   <InviteButton />
 </MayI>
@@ -51,10 +51,12 @@ does, which matters [when the person changes](#when-the-person-changes).
 - **Yes shows the children. A refusal never does.** It shows what the check gives for its
   reason, something to render or a function of the refusal, and otherwise nothing.
 - **There is one reason, whatever order the props are in.** The server gives the first that
-  fails: `rbac`, `standing`, `entitlement`, then `quota`. So a page never offers an upgrade to
-  someone who may not do the thing anyway, and agrees with the API's own refusal.
+  fails, and `permission` is always first. So a page never offers an upgrade to someone who
+  may not do the thing anyway, and agrees with the API's own refusal.
 - **A refusal with no reason shows nothing.** One whose reason this build does not know,
-  or whose facts cannot be read, is a plain no. It is never shown as one of the four.
+  or whose facts cannot be read, is a plain no. It is never shown as another.
+- **An app's own reasons are props too.** `<MayI>` has a prop for each reason the client was
+  [made with](../mayi/README.md#an-apps-own-reasons), and no others.
 - **Names the compiler knows.** `do` is an action in the catalogue and `on` a resource of
   that action's type, or the page does not compile. `on` may be left out only for an
   action done to the provider's type of resource. One given as `undefined`, such as while
@@ -86,7 +88,7 @@ switch (d.reason) {
   case "standing":
     return <BillingNotice stage={d.standing.stage} />;
   default:
-    return null; // rbac, or a reason this build does not know
+    return null; // permission, or a reason this build does not know
 }
 ```
 
@@ -97,7 +99,7 @@ function UpsellCard({ feature }: { feature: string }) {
   return (
     <Card>
       <p>{t(`upsell.${feature}`)}</p>
-      <MayI do="plan.change" rbac={<p>{t("upsell.askAnOwner")}</p>}>
+      <MayI do="plan.change" permission={<p>{t("upsell.askAnOwner")}</p>}>
         <UpgradeButton />
       </MayI>
     </Card>

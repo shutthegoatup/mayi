@@ -6,6 +6,7 @@
   "catalogue": [
     {"name": "project.read", "resource": "project", "access": "read"},
     {"name": "project.update", "resource": "project", "access": "write"},
+    {"name": "project.delete", "resource": "project", "access": "write", "scope": "projects:write"},
     {"name": "members.invite", "resource": "studio", "access": "write", "limit": "seats"},
     {"name": "custom_domain.set", "resource": "studio", "access": "write", "feature": "custom_domain"},
     {"name": "export.create", "resource": "studio", "access": "write", "feature": "exports", "limit": "exports"},
@@ -21,18 +22,18 @@
       "decision": {"decision": true}
     },
     {
-      "name": "rbac when the person is not permitted",
+      "name": "permission when the person is not permitted",
       "asked": {"action": "project.update", "resource": {"type": "project", "id": "p_7"}},
       "inputs": {"permitted": false, "standing": {"stage": "active", "blocks": []}},
-      "decision": {"decision": false, "context": {"reason": "rbac"}},
-      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403}
+      "decision": {"decision": false, "context": {"reason": "permission"}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403}
     },
     {
-      "name": "rbac comes first and carries nothing about the tenant",
+      "name": "permission comes first and carries nothing about the tenant",
       "asked": {"action": "export.create", "resource": {"type": "studio", "id": "st_9"}},
       "inputs": {"permitted": false, "standing": {"stage": "locked", "blocks": ["writes", "entitlement", "change"]}, "features": [], "limits": {"exports": {"used": 9, "hardLimit": 5}}},
-      "decision": {"decision": false, "context": {"reason": "rbac"}},
-      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403}
+      "decision": {"decision": false, "context": {"reason": "permission"}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403}
     },
     {
       "name": "standing: read-only blocks a write",
@@ -182,11 +183,11 @@
       "decision": {"decision": false, "context": {"error": {}}}
     },
     {
-      "name": "rbac still answers when later inputs are missing",
+      "name": "permission still answers when later inputs are missing",
       "asked": {"action": "project.update", "resource": {"type": "project", "id": "p_7"}},
       "inputs": {"permitted": false},
-      "decision": {"decision": false, "context": {"reason": "rbac"}},
-      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403}
+      "decision": {"decision": false, "context": {"reason": "permission"}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403}
     },
     {
       "name": "standing still answers when later inputs are missing",
@@ -233,11 +234,11 @@
       "decision": {"decision": true}
     },
     {
-      "name": "rbac still answers beside a block the producer does not know",
+      "name": "permission still answers beside a block the producer does not know",
       "asked": {"action": "project.update", "resource": {"type": "project", "id": "p_7"}},
       "inputs": {"permitted": false, "standing": {"stage": "frozen", "blocks": ["frozen"]}},
-      "decision": {"decision": false, "context": {"reason": "rbac"}},
-      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403}
+      "decision": {"decision": false, "context": {"reason": "permission"}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403}
     },
     {
       "name": "an exempt action still needs its feature",
@@ -283,6 +284,65 @@
       "asked": {"action": "members.invite", "resource": {"type": "studio", "id": "st_9"}},
       "inputs": {"permitted": true, "standing": {"stage": "active", "blocks": []}},
       "decision": {"decision": false, "context": {"error": {}}}
+    },
+    {
+      "name": "scope when the token does not hold what the action needs",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": ["projects:read"], "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:write"}}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/scope", "title": "Not in the token's scope", "status": 403, "scope": {"required": "projects:write"}}
+    },
+    {
+      "name": "scope: a token that holds nothing",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": [], "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:write"}}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/scope", "title": "Not in the token's scope", "status": 403, "scope": {"required": "projects:write"}}
+    },
+    {
+      "name": "scope: a token that holds what the action needs",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": ["projects:read", "projects:write"], "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": true}
+    },
+    {
+      "name": "scope: a caller no token limits",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": null, "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": true}
+    },
+    {
+      "name": "permission comes before scope",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": false, "scopes": [], "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": false, "context": {"reason": "permission"}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403}
+    },
+    {
+      "name": "scope comes before standing",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": [], "standing": {"stage": "read_only", "blocks": ["writes"]}},
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:write"}}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/scope", "title": "Not in the token's scope", "status": 403, "scope": {"required": "projects:write"}}
+    },
+    {
+      "name": "scope still answers when standing is missing",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": []},
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:write"}}},
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/scope", "title": "Not in the token's scope", "status": 403, "scope": {"required": "projects:write"}}
+    },
+    {
+      "name": "no answer when the scopes are missing for an action that needs one",
+      "asked": {"action": "project.delete", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": false, "context": {"error": {}}}
+    },
+    {
+      "name": "an action that needs no scope is not checked against the token",
+      "asked": {"action": "project.update", "resource": {"type": "project", "id": "p_7"}},
+      "inputs": {"permitted": true, "scopes": [], "standing": {"stage": "active", "blocks": []}},
+      "decision": {"decision": true}
     }
   ]
 }

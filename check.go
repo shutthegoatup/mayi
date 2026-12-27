@@ -48,6 +48,10 @@ type Sources struct {
 	// NotPermitted, and so is a zero Permission that comes with no error.
 	Permissions func(ctx context.Context, queries []Located) ([]Permission, error)
 
+	// Scopes is what the subject's token holds, or [Unscoped] if no token limits them. It is
+	// needed if an action names a scope.
+	Scopes func(ctx context.Context, subject Subject) (ScopeSet, error)
+
 	// Standing is where the tenant's billing stands. It is needed unless every action is
 	// Exempt.
 	Standing func(ctx context.Context, tenant Tenant) (Standing, error)
@@ -72,29 +76,55 @@ var (
 type Checker struct {
 	cat *Catalogue
 	src Sources
+	own map[AnyRule]Source
 }
 
-// New makes a Checker for the catalogue's actions. It panics if a source that the
-// catalogue's actions need is missing.
-func New(cat *Catalogue, src Sources) *Checker {
+// New makes a Checker for the catalogue's actions, with a source for each rule of the app's
+// own that they need. It panics if a source that they need is missing.
+func New(cat *Catalogue, src Sources, own ...Source) *Checker {
 	if cat == nil {
 		panic("mayi: a checker needs a catalogue")
 	}
 	if src.Tenants == nil || src.Permissions == nil {
 		panic("mayi: a checker needs the Tenants and Permissions sources")
 	}
+	c := &Checker{cat: cat, src: src, own: map[AnyRule]Source{}}
+	for _, s := range own {
+		if s.byTenant == nil && s.bySubject == nil {
+			panic("mayi: a source has no function to ask")
+		}
+		if !slices.Contains(cat.rules, s.rule) {
+			panic(fmt.Sprintf("mayi: there is a source for %q, which is not a rule of the catalogue's", s.rule.reason()))
+		}
+		if _, twice := c.own[s.rule]; twice {
+			panic(fmt.Sprintf("mayi: %q has two sources", s.rule.reason()))
+		}
+		c.own[s.rule] = s
+	}
 	for _, a := range cat.actions {
-		if a.access != Exempt && src.Standing == nil {
-			panic(fmt.Sprintf("mayi: action %q is not Exempt, and there is no Standing source", a.name))
-		}
-		if _, ok := a.Feature(); ok && src.Features == nil {
-			panic(fmt.Sprintf("mayi: action %q needs a feature, and there is no Features source", a.name))
-		}
-		if _, ok := a.Limit(); ok && src.Usage == nil {
-			panic(fmt.Sprintf("mayi: action %q counts against a limit, and there is no Usage source", a.name))
+		for _, step := range a.declared.steps {
+			if !c.has(step.rule) {
+				panic(fmt.Sprintf("mayi: action %q needs the %s source, and there is none", a.name, inputOf(step.rule)))
+			}
 		}
 	}
-	return &Checker{cat: cat, src: src}
+	return c
+}
+
+// has reports whether there is a source for what the rule needs to know.
+func (c *Checker) has(r AnyRule) bool {
+	switch r {
+	case RuleScope:
+		return c.src.Scopes != nil
+	case RuleStanding:
+		return c.src.Standing != nil
+	case RuleEntitlement:
+		return c.src.Features != nil
+	case RuleQuota:
+		return c.src.Usage != nil
+	}
+	_, ok := c.own[r]
+	return ok
 }
 
 // Catalogue is the catalogue whose actions the checker answers.
@@ -107,22 +137,34 @@ func (c *Checker) Check(ctx context.Context, q Query) (Decision, error) {
 	return decisions[0], err
 }
 
-// tenantFacts is what the sources said of one tenant, and what its checks need of them.
-type tenantFacts struct {
-	needsStanding, needsFeatures bool
-	limits                       []Limit
+// question is what a rule needs to know, of a tenant or of a subject.
+type question struct {
+	rule    AnyRule
+	tenant  Tenant
+	subject Subject
+}
 
-	in     Inputs
-	causes map[input]error
+func (c *Checker) question(r AnyRule, q Query, t Tenant) question {
+	if r == RuleScope || c.own[r].bySubject != nil {
+		return question{rule: r, subject: q.Subject}
+	}
+	return question{rule: r, tenant: t}
+}
+
+// answer is what a source said, or why it is not known.
+type answer struct {
+	limits []Limit
+	have   any
+	err    error
 }
 
 // CheckAll answers every query, in the order asked. The error says why each query that
 // has no answer has none, and is nil if all were answered: one query without an answer
 // does not take the others' answers away.
 //
-// Whatever the number of queries, Tenants and Permissions are each asked once, and
-// Standing, Features and Usage once for each tenant, and only for what the checks its
-// people are permitted to make need.
+// Whatever the number of queries, Tenants and Permissions are each asked once. Every other
+// source is asked once for each tenant, or for each subject if it is about them, and only
+// for what permitted checks need.
 func (c *Checker) CheckAll(ctx context.Context, queries []Query) ([]Decision, error) {
 	decisions := make([]Decision, len(queries))
 	errs := make([]error, len(queries))
@@ -144,46 +186,44 @@ func (c *Checker) CheckAll(ctx context.Context, queries []Query) ([]Decision, er
 	tenants, tenantsErr := c.tenants(ctx, queries, live)
 	permissions, permissionsErr := c.permissions(ctx, queries, live, tenants)
 
-	facts := map[Tenant]*tenantFacts{}
-	var order []Tenant
+	answers := map[question]*answer{}
+	var order []question
 	for _, i := range live {
 		q := queries[i]
 		if permissions[q] != Permitted {
 			continue
 		}
-		t := tenants[q.Resource]
-		f := facts[t]
-		if f == nil {
-			f = &tenantFacts{causes: map[input]error{}}
-			facts[t] = f
-			order = append(order, t)
-		}
-		f.needsStanding = f.needsStanding || q.Action.access != Exempt
-		if _, ok := q.Action.Feature(); ok {
-			f.needsFeatures = true
-		}
-		if l, ok := q.Action.Limit(); ok && !contains(f.limits, l) {
-			f.limits = append(f.limits, l)
+		for _, step := range q.Action.declared.steps {
+			ask := c.question(step.rule, q, tenants[q.Resource])
+			a := answers[ask]
+			if a == nil {
+				a = &answer{}
+				answers[ask] = a
+				order = append(order, ask)
+			}
+			if l, ok := step.need.(Limit); ok && step.rule == RuleQuota && !slices.Contains(a.limits, l) {
+				a.limits = append(a.limits, l)
+			}
 		}
 	}
-	for _, t := range order {
-		c.ask(ctx, t, facts[t])
+	for _, ask := range order {
+		c.ask(ctx, ask, answers[ask])
 	}
 
 	for _, i := range live {
 		q := queries[i]
-		in := Inputs{Permission: permissions[q]}
-		causes := map[input]error{inputPermission: errors.Join(tenantsErr, permissionsErr)}
-		if f := facts[tenants[q.Resource]]; f != nil && in.Permission == Permitted {
-			in.Standing, in.Features, in.Usage = f.in.Standing, f.in.Features, f.in.Usage
-			for k, v := range f.causes {
-				causes[k] = v
+		cause := errors.Join(tenantsErr, permissionsErr)
+		decisions[i], errs[i] = decide(q.Action, q.Resource, permissions[q], func(r AnyRule, need any) any {
+			a := answers[c.question(r, q, tenants[q.Resource])]
+			cause = a.err
+			if usage, ok := a.have.(map[Limit]Usage); ok && r == RuleQuota {
+				return usage[need.(Limit)]
 			}
-		}
-		decisions[i], errs[i] = Decide(q.Action, q.Resource, in)
+			return a.have
+		})
 		var missing *missingInputError
 		if errors.As(errs[i], &missing) {
-			missing.cause = causes[missing.input]
+			missing.cause = cause
 		}
 	}
 
@@ -262,49 +302,27 @@ func (c *Checker) permissions(ctx context.Context, queries []Query, live []int, 
 	return permissions, err
 }
 
-// ask fills in what the tenant's permitted checks need. A source that fails leaves its
-// input unknown, for Decide to conclude from: a check that does not need it is still
-// answered.
-func (c *Checker) ask(ctx context.Context, t Tenant, f *tenantFacts) {
-	if f.needsStanding {
-		f.causes[inputStanding] = errNoSource
-		if c.src.Standing != nil {
-			f.in.Standing, f.causes[inputStanding] = c.src.Standing(ctx, t)
-		}
-		if f.causes[inputStanding] != nil {
-			f.in.Standing = Standing{}
-		}
+// ask asks the source of one question. One that fails leaves its answer unknown, for decide
+// to conclude from: a check refused before it is needed is still answered.
+func (c *Checker) ask(ctx context.Context, q question, a *answer) {
+	own := c.own[q.rule]
+	switch {
+	case !c.has(q.rule):
+		a.err = errNoSource
+	case q.rule == RuleScope:
+		a.have, a.err = c.src.Scopes(ctx, q.subject)
+	case q.rule == RuleStanding:
+		a.have, a.err = c.src.Standing(ctx, q.tenant)
+	case q.rule == RuleEntitlement:
+		a.have, a.err = c.src.Features(ctx, q.tenant)
+	case q.rule == RuleQuota:
+		a.have, a.err = c.src.Usage(ctx, q.tenant, a.limits)
+	case own.bySubject != nil:
+		a.have, a.err = own.bySubject(ctx, q.subject)
+	default:
+		a.have, a.err = own.byTenant(ctx, q.tenant)
 	}
-	if f.needsFeatures {
-		f.causes[inputFeatures] = errNoSource
-		if c.src.Features != nil {
-			f.in.Features, f.causes[inputFeatures] = c.src.Features(ctx, t)
-		}
-		if f.causes[inputFeatures] != nil {
-			f.in.Features = FeatureSet{}
-		}
+	if a.err != nil {
+		a.have, a.err = unknown{}, fmt.Errorf("the %s source: %w", inputOf(q.rule), a.err)
 	}
-	if len(f.limits) > 0 {
-		f.causes[inputUsage] = errNoSource
-		if c.src.Usage != nil {
-			f.in.Usage, f.causes[inputUsage] = c.src.Usage(ctx, t, f.limits)
-		}
-		if f.causes[inputUsage] != nil {
-			f.in.Usage = nil
-		}
-	}
-	for in, cause := range f.causes {
-		if cause != nil {
-			f.causes[in] = fmt.Errorf("the %s source: %w", in, cause)
-		}
-	}
-}
-
-func contains(limits []Limit, l Limit) bool {
-	for _, have := range limits {
-		if have == l {
-			return true
-		}
-	}
-	return false
 }

@@ -16,8 +16,27 @@
     {
       "type": "object",
       "properties": {
-        "type": {"const": "https://shutthegoatup.com/mayi/problems/rbac"},
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/permission"},
         "title": {"const": "Not permitted"}
+      },
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+    },
+    {
+      "description": "A reason of the app's own (3.7).",
+      "type": "object",
+      "properties": {
+        "type": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:", "not": {"type": "string", "pattern": "^https://shutthegoatup\\.com/mayi/problems/"}},
+        "title": {"type": "string", "minLength": 1}
+      },
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["scope"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/scope"},
+        "title": {"const": "Not in the token's scope"},
+        "scope": {"$ref": "decision.schema.json#/$defs/scope"}
       },
       "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
     },
@@ -29,7 +48,7 @@
         "title": {"const": "Billing standing does not allow this"},
         "standing": {"$ref": "decision.schema.json#/$defs/standing"}
       },
-      "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
     },
     {
       "type": "object",
@@ -39,7 +58,7 @@
         "title": {"const": "Not included in the plan"},
         "entitlement": {"$ref": "decision.schema.json#/$defs/entitlement"}
       },
-      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["quota"]}]}
     },
     {
       "type": "object",
@@ -49,7 +68,7 @@
         "title": {"const": "Limit reached"},
         "quota": {"$ref": "decision.schema.json#/$defs/quota"}
       },
-      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}]}
     }
   ]
 }

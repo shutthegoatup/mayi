@@ -78,7 +78,7 @@ func Example() {
 	}
 	// Output:
 	// eve allowed
-	// noor refused: rbac
+	// noor refused: permission
 }
 
 // load gives OpenFGA the model and who and what is where. An app writes the model when it

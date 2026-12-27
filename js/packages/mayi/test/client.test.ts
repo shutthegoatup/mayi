@@ -185,7 +185,7 @@ describe("no answer", () => {
     assert.match(error.message, /plan\.change/);
   });
 
-  const refusal = { type: "https://shutthegoatup.com/mayi/problems/rbac", title: "Not permitted", status: 403 };
+  const refusal = { type: "https://shutthegoatup.com/mayi/problems/permission", title: "Not permitted", status: 403 };
   const failures: Record<string, Fetch> = {
     "a 400": async () => ({ status: 400, json: async () => ({ evaluations: [yes] }) }),
     "a 401": async () => ({ status: 401, json: async () => ({ evaluations: [yes] }) }),
@@ -435,4 +435,29 @@ describe("a refusal in an API response", () => {
     await refusalIn(response);
     assert.deepStrictEqual(await response.json(), quota);
   });
+});
+
+test("a client reads the app's own reasons, and refuses a name that is taken", async () => {
+  type Refusal = { reason: "permission" } | { reason: "mfa" };
+  const options = { catalogue, url: "/", subject: () => ({ type: "user", id: "u_42" }) };
+  const answers = [{ reason: "mfa" }, { reason: "region" }];
+  const mayi = createClient<typeof catalogue, Refusal>({
+    ...options,
+    reasons: { mfa: "urn:app:mfa" },
+    fetch: async () => ({
+      status: 200,
+      json: async () => ({ evaluations: answers.map((context) => ({ decision: false, context })) }),
+    }),
+  });
+  assert.deepStrictEqual(
+    await Promise.all([
+      mayi.check("plan.change", { type: "studio", id: "st_9" }),
+      mayi.check("invoice.pay", { type: "studio", id: "st_9" }),
+    ]),
+    [{ allowed: false, reason: "mfa" }, { allowed: false }],
+  );
+  for (const name of ["children", "allowed", "quota"]) {
+    const reasons = { [name]: "urn:app:x" } as never;
+    assert.throws(() => createClient<typeof catalogue, Refusal>({ ...options, reasons }), TypeError);
+  }
 });

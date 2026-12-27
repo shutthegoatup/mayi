@@ -108,8 +108,8 @@ func TestADecisionGivesBackOnlyItsOwnFacts(t *testing.T) {
 		d    mayi.Decision
 		want facts
 	}{
-		"rbac": {refuse(membersInvite, func(in *mayi.Inputs) { in.Permission = mayi.NotPermitted }),
-			facts{reason: mayi.ReasonRBAC, text: "refused: rbac"}},
+		"permission": {refuse(membersInvite, func(in *mayi.Inputs) { in.Permission = mayi.NotPermitted }),
+			facts{reason: mayi.ReasonPermission, text: "refused: permission"}},
 		"standing": {refuse(membersInvite, func(in *mayi.Inputs) {
 			in.Standing = mayi.Standing{Stage: "read_only", Blocks: []mayi.Block{mayi.BlockWrites}}
 		}), facts{reason: mayi.ReasonStanding, stage: "read_only", text: "refused: standing (read_only)"}},
@@ -158,10 +158,10 @@ func TestDecideHoldsItsPromisesForEveryInput(t *testing.T) {
 						switch {
 						case p == 0 && err == nil:
 							fail("answered without knowing the permission")
-						case p == mayi.NotPermitted && d.Reason() != mayi.ReasonRBAC:
-							fail("someone not permitted is refused with rbac, whatever else is known")
-						case p == mayi.Permitted && d.Reason() == mayi.ReasonRBAC:
-							fail("someone permitted is not refused with rbac")
+						case p == mayi.NotPermitted && d.Reason() != mayi.ReasonPermission:
+							fail("someone not permitted is refused with permission, whatever else is known")
+						case p == mayi.Permitted && d.Reason() == mayi.ReasonPermission:
+							fail("someone permitted is not refused with permission")
 						}
 						if a.Access() == mayi.Exempt && (d.Reason() == mayi.ReasonStanding || errors.Is(err, mayi.ErrUnknownBlock)) {
 							fail("standing touched an exempt action")
