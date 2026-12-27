@@ -33,7 +33,17 @@ if git diff --quiet "$last" "$target" -- "${paths[@]}"; then
 fi
 
 IFS=. read -r major minor patch <<<"${last#v}"
-titles=$(git log --first-parent --format=%s "$last..$target" -- "${paths[@]}")
+titles=
+while IFS= read -r -d '' commit; do
+  commit=${commit#$'\n'}
+  title=${commit%%$'\n'*}
+  # A merge commit's subject names the branch; GitHub puts the pull request's title below it.
+  if [[ $title == "Merge pull request #"* ]]; then
+    title=${commit#*$'\n'}
+    title=${title%%$'\n'*}
+  fi
+  titles+=$title$'\n'
+done < <(git log --first-parent --format='%s%n%b%x00' "$last..$target" -- "${paths[@]}")
 breaking=$(grep -E '^[a-z]+(\([^)]*\))?!:' <<<"$titles" || true)
 if [ -n "$breaking" ] && [ "$major" -ge 1 ]; then
   echo "a breaking change after $last needs the module path to end in /v$((major + 1)): $breaking" >&2
