@@ -3,7 +3,7 @@ import { createClient, type Decision } from "@shutthegoatup/mayi";
 import type { ReactNode } from "react";
 
 import { catalogue } from "../../mayi/test/catalogue.gen.ts";
-import { type CheckQuery, createMayI, type RefusedFor } from "../src/index.ts";
+import { type CheckQuery, createMayI, type MayIProps, type RefusedFor } from "../src/index.ts";
 
 const client = createClient({ catalogue, url: "/access/v1/evaluations", subject: () => undefined });
 const { MayI, MayIProvider, useMayI, queries } = createMayI(client, "studio");
@@ -25,6 +25,21 @@ export const page: ReactNode = (
     <MayI do="custom_domain.set" entitlement={refusal} />
   </MayIProvider>
 );
+
+// An app that shows the same for a reason everywhere wraps MayI once, for any action.
+export function Gate<A extends keyof typeof catalogue & string>(
+  props: MayIProps<typeof catalogue, "studio", A>,
+): ReactNode {
+  return <MayI quota="full" {...props} />;
+}
+export const gated: ReactNode = (
+  <>
+    <Gate do="members.invite">invite</Gate>
+    <Gate do="project.update" on={project} quota={(d) => d.quota.used} />
+  </>
+);
+// @ts-expect-error the wrapper still asks which project
+export const gatedUnnamed: ReactNode = <Gate do="project.update" />;
 
 // @ts-expect-error a misspelt action
 export const misspelt: ReactNode = <MayI do="members.invit" />;

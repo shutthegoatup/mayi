@@ -19,8 +19,9 @@ const client = createClient({ catalogue, url: "/access/v1/evaluations", subject 
 export const { MayIProvider, MayI, useMayI, queries } = createMayI(client, "studio");
 ```
 
-That is all a check needs inside a `QueryClientProvider`. A `<MayIProvider>` is optional: it
-saves naming the same resource in every check below it.
+That is all a check needs inside a `QueryClientProvider`. A `<MayIProvider>` is optional. It
+saves naming the same resource in every check below it, and renders them all again when it
+does, which matters [when the person changes](#when-the-person-changes).
 
 ```tsx
 <MayIProvider resource={{ type: "studio", id: studioId }}>
@@ -60,6 +61,16 @@ saves naming the same resource in every check below it.
   it loads, has no answer: the check does not fall back to the provider's.
 - **One request.** The checks in a render go to the server together, however many there
   are, and the same check in two places is asked once.
+
+An app that shows the same for a reason everywhere wraps `<MayI>` once:
+
+```tsx
+function Gate<A extends keyof typeof catalogue & string>(
+  props: MayIProps<typeof catalogue, "studio", A>,
+) {
+  return <MayI standing={<PayYourBill />} {...props} />;
+}
+```
 
 By hand, with the same answers:
 
@@ -135,10 +146,11 @@ The signed-in person is part of each key, and an answer is kept only for the per
 was asked for. The server is not: give each `createMayI` a `QueryClient` of its own if an
 app asks two.
 
-A check reads who is signed in when it renders. One that leaves its resource to a provider
-renders whenever the provider does. So put the provider where it renders again when the
-person changes: every such check then asks for the new person, and shows none of the last
-one's answers meanwhile.
+A check reads who is signed in when it renders, and every check below a provider renders
+whenever the provider does. So put a provider where it renders again when the person
+changes: the checks then ask for the new person, and show none of the last one's answers
+meanwhile. Without a provider, give the signed-in part of the page the person's id as its
+`key`, which does the same.
 
 Where a check would not render again, call
 `queryClient.resetQueries({ queryKey: queries.all })` when the person changes. It drops

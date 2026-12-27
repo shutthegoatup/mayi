@@ -1,7 +1,7 @@
 import { createClient, type Fetch, NoAnswer, refusalIn, type Subject } from "@shutthegoatup/mayi";
 import { keepPreviousData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
-import { Component, memo, type ReactNode } from "react";
+import { Component, memo, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { catalogue } from "../../mayi/test/catalogue.gen.ts";
@@ -221,6 +221,22 @@ describe("what a refusal shows", () => {
     expect(sent).toHaveLength(1);
     expect(shown()).toEqual([]);
   });
+});
+
+test("a function given for a reason may use hooks", async () => {
+  const { MayI, show } = page({ answer: byAction });
+  function useWords({ quota }: RefusedFor<"quota">): ReactNode {
+    const [words] = useState("all taken");
+    return (
+      <p>
+        {quota.name} {words}
+      </p>
+    );
+  }
+  show(<MayI do="members.invite" on={studio} quota={useWords} />);
+  await answered();
+
+  expect(shown()).toEqual(["seats all taken"]);
 });
 
 test("needs no provider when the check names its resource", async () => {

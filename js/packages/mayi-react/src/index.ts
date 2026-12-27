@@ -9,7 +9,7 @@ import {
   type Subject,
 } from "@shutthegoatup/mayi";
 import { useQuery } from "@tanstack/react-query";
-import { createContext, createElement, type ReactNode, useContext } from "react";
+import { createContext, createElement, type Key, type ReactNode, useContext } from "react";
 
 /** A refusal for one reason, with that reason's facts. */
 export type RefusedFor<R extends Reason> = Extract<Refused, { readonly reason: R }>;
@@ -30,6 +30,8 @@ export interface Options {
 
 export type MayIProps<C extends Catalogue, Default extends string, A extends keyof C & string> = {
   readonly do: A;
+  // Without it, TypeScript refuses `<MayI {...props} />` in an app's own generic wrapper.
+  readonly key?: Key | null | undefined;
   /** Shown when the answer is yes. */
   readonly children?: ReactNode;
 } & { readonly [R in Reason]?: Shown<R> } & (C[A] extends Default
@@ -75,7 +77,13 @@ export interface Bindings<C extends Catalogue, Default extends string> {
 class PersonChanged extends NoAnswer {}
 
 function shown<R extends Reason>(given: Shown<R> | undefined, decision: RefusedFor<R>): ReactNode {
-  return typeof given === "function" ? given(decision) : given;
+  if (typeof given !== "function") return given;
+  return createElement(Refusal, { key: decision.reason, render: () => given(decision) });
+}
+
+// A component of its own, so that a function which uses hooks may be given for a reason.
+function Refusal({ render }: { readonly render: () => ReactNode }): ReactNode {
+  return render();
 }
 
 /**
