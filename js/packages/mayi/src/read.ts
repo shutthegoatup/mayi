@@ -57,6 +57,11 @@ function isName(value: unknown): value is string {
   return typeof value === "string" && value !== "";
 }
 
+// A scope-token of RFC 6749: "a b" would be two scopes to whoever asks for it.
+function isScope(value: unknown): value is string {
+  return typeof value === "string" && /^[\x21\x23-\x5B\x5D-\x7E]+$/.test(value);
+}
+
 function count(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return undefined;
   // JSON can carry -0, which is the count 0.
@@ -70,7 +75,7 @@ function refusal(reason: unknown, holder: object): Refused {
     case "scope": {
       const facts = member(holder, "scope");
       const required = isObject(facts) ? member(facts, "required") : undefined;
-      if (isName(required)) return { allowed: false, reason, scope: { required } };
+      if (isScope(required)) return { allowed: false, reason, scope: { required } };
       break;
     }
     case "standing": {

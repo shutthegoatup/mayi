@@ -74,7 +74,7 @@ func (p Problem) MarshalJSON() ([]byte, error) {
 }
 
 // ServeHTTP writes the problem with status 403, and a refusal for a scope with the challenge
-// that tells an OAuth client which to ask for. A decision that is not a refusal gets a
+// that tells an OAuth client which to ask for, unless w has a WWW-Authenticate already. A decision that is not a refusal gets a
 // plain 500 instead: no answer must not read as "no", and an allowed request has no
 // business here.
 func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
@@ -84,7 +84,7 @@ func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		status = http.StatusInternalServerError
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500}`)
 	}
-	if scope := p.Decision.Scope(); scope != "" {
+	if scope := p.Decision.Scope(); scope != "" && w.Header().Get("WWW-Authenticate") == "" {
 		// A declared scope has no character that a quoted string escapes.
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+scope+`"`)
 	}

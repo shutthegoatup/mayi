@@ -40,6 +40,11 @@
       "expect": {"outcome": "refused"}
     },
     {
+      "name": "scope that is two scopes is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:read projects:write"}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
       "name": "a scope problem",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/scope", "title": "Not in the token's scope", "status": 403, "scope": {"required": "projects:write"}},
       "expect": {"outcome": "refused", "reason": "scope", "scope": {"required": "projects:write"}}
@@ -287,12 +292,12 @@
       "expect": {"outcome": "refused", "reason": "entitlement", "entitlement": {"feature": "custom_domain"}}
     },
     {
-      "name": "an permission problem",
+      "name": "a permission problem",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403},
       "expect": {"outcome": "refused", "reason": "permission"}
     },
     {
-      "name": "an permission problem ignores facts sent with it",
+      "name": "a permission problem ignores facts sent with it",
       "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
       "expect": {"outcome": "refused", "reason": "permission"}
     },

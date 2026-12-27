@@ -256,13 +256,31 @@ func (c *Catalogue) holds(a Action) bool {
 func (c *Catalogue) Actions() []Action { return append([]Action(nil), c.actions...) }
 
 type actionJSON struct {
-	Name     string `json:"name"`
-	Resource string `json:"resource"`
-	Access   string `json:"access"`
-	// Pointers, so that an empty name is told from none.
-	Scope   *string `json:"scope,omitempty"`
-	Feature *string `json:"feature,omitempty"`
-	Limit   *string `json:"limit,omitempty"`
+	Name     member `json:"name"`
+	Resource member `json:"resource"`
+	Access   member `json:"access"`
+	Scope    member `json:"scope,omitempty"`
+	Feature  member `json:"feature,omitempty"`
+	Limit    member `json:"limit,omitempty"`
+}
+
+// member is a string that is empty only if it was left out. Read as an ordinary one, a null
+// or a second member of the same name would drop what an action needs, and allow it.
+type member string
+
+func (m *member) UnmarshalJSON(data []byte) error {
+	var s *string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	switch {
+	case s == nil || *s == "":
+		return errors.New("a member of an action is null or empty")
+	case *m != "":
+		return fmt.Errorf("an action gives one member twice, as %q and %q", *m, *s)
+	}
+	*m = member(*s)
+	return nil
 }
 
 // MarshalJSON writes the catalogue as the specification's cases hold one: its actions, each
@@ -270,23 +288,18 @@ type actionJSON struct {
 func (c *Catalogue) MarshalJSON() ([]byte, error) {
 	out := make([]actionJSON, len(c.actions))
 	for i, a := range c.actions {
-		out[i] = actionJSON{Name: a.name, Resource: a.resource, Access: a.access.String()}
-		if s, ok := a.Scope(); ok {
-			out[i].Scope = &s.name
-		}
-		if f, ok := a.Feature(); ok {
-			out[i].Feature = &f.name
-		}
-		if l, ok := a.Limit(); ok {
-			out[i].Limit = &l.name
+		out[i] = actionJSON{
+			Name: member(a.name), Resource: member(a.resource), Access: member(a.access.String()),
+			Scope: member(a.scope.name), Feature: member(a.feature.name), Limit: member(a.limit.name),
 		}
 	}
 	return json.Marshal(out)
 }
 
 // ParseCatalogue reads a catalogue as [Catalogue.MarshalJSON] writes one. The scopes,
-// features and limits its actions name are declared with them. A member it does not know is an error: a
-// misspelt "feature" would leave an action that needs none.
+// features and limits its actions name are declared with them. A member it does not know,
+// one that is null and one given twice are errors: each could leave an action that needs
+// less than was meant.
 func ParseCatalogue(data []byte) (*Catalogue, error) {
 	var in []actionJSON
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -301,33 +314,27 @@ func ParseCatalogue(data []byte) (*Catalogue, error) {
 	for _, a := range in {
 		var access Access
 		for value, name := range accessNames {
-			if name == a.Access {
+			if name == string(a.Access) {
 				access = value
 			}
 		}
 		var opts []ActionOption
-		if a.Scope != nil {
-			if !scopeToken.MatchString(*a.Scope) {
-				return nil, fmt.Errorf("mayi: action %q names %q, which is not a scope", a.Name, *a.Scope)
+		if a.Scope != "" {
+			if !scopeToken.MatchString(string(a.Scope)) {
+				return nil, fmt.Errorf("mayi: action %q names %q, which is not a scope", a.Name, a.Scope)
 			}
-			c.scopes[*a.Scope] = true
-			opts = append(opts, Within(Scope{*a.Scope}))
+			c.scopes[string(a.Scope)] = true
+			opts = append(opts, Within(Scope{string(a.Scope)}))
 		}
-		if a.Feature != nil {
-			if !named(*a.Feature) {
-				return nil, fmt.Errorf("mayi: action %q names a feature with no name", a.Name)
-			}
-			c.features[*a.Feature] = true
-			opts = append(opts, Needs(Feature{*a.Feature}))
+		if a.Feature != "" {
+			c.features[string(a.Feature)] = true
+			opts = append(opts, Needs(Feature{string(a.Feature)}))
 		}
-		if a.Limit != nil {
-			if !named(*a.Limit) {
-				return nil, fmt.Errorf("mayi: action %q names a limit with no name", a.Name)
-			}
-			c.limits[*a.Limit] = true
-			opts = append(opts, Consumes(Limit{*a.Limit}))
+		if a.Limit != "" {
+			c.limits[string(a.Limit)] = true
+			opts = append(opts, Consumes(Limit{string(a.Limit)}))
 		}
-		if _, err := c.declare(a.Name, a.Resource, access, opts...); err != nil {
+		if _, err := c.declare(string(a.Name), string(a.Resource), access, opts...); err != nil {
 			return nil, fmt.Errorf("mayi: %w", err)
 		}
 	}

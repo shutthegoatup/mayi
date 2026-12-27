@@ -111,3 +111,15 @@ func TestAScopeDeclaredWronglyPanics(t *testing.T) {
 		})
 	}
 }
+
+func TestACatalogueThatWouldDropANeedIsNotRead(t *testing.T) {
+	for _, need := range []string{
+		`"scope":null`, `"feature":null`, `"limit":null`, `"scope":""`, `"scope":"a b"`, `"scope":["s"]`,
+		`"scope":"s","scope":null`, `"scope":"s","SCOPE":"t"`, `"access":"exempt"`,
+	} {
+		data := `[{"name":"a","resource":"r","access":"write",` + need + `}]`
+		if _, err := mayi.ParseCatalogue([]byte(data)); err == nil {
+			t.Errorf("read %s", data)
+		}
+	}
+}

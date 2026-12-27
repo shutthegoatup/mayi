@@ -78,6 +78,22 @@ func TestARefusalIsWrittenAsItsProblem(t *testing.T) {
 	}
 }
 
+func TestAScopeRefusalKeepsTheAppsOwnChallenge(t *testing.T) {
+	c := mayi.NewCatalogue()
+	remove := c.Action("project.delete", "studio", mayi.Exempt, mayi.Within(c.Scope("projects:write")))
+	d, err := mayi.Decide(remove, studio, mayi.Inputs{Permission: mayi.Permitted, Scopes: mayi.Scopes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const own = `Bearer resource_metadata="https://app.example/.well-known/oauth-protected-resource"`
+	rec := httptest.NewRecorder()
+	rec.Header().Set("WWW-Authenticate", own)
+	problem.Write(rec, d)
+	if got := rec.Header().Values("WWW-Authenticate"); len(got) != 1 || got[0] != own {
+		t.Errorf("challenges %q, want %q", got, own)
+	}
+}
+
 func TestAScopeRefusalChallengesAnOAuthClient(t *testing.T) {
 	c := mayi.NewCatalogue()
 	remove := c.Action("project.delete", "studio", mayi.Exempt, mayi.Within(c.Scope("projects:write")))

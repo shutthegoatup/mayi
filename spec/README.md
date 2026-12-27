@@ -109,8 +109,8 @@ act. Someone who may not invite members is told `permission`, and learns nothing
 or billing.
 
 2.3. A refusal for `scope`, `standing`, `entitlement` or `quota` MUST carry the member of
-that name with exactly the facts in the table, and MUST NOT carry the facts of another reason. A
-refusal for `permission` MUST NOT carry facts.
+that name with exactly the facts in the table, and MUST NOT carry the facts of another
+reason. A refusal for `permission` MUST NOT carry facts.
 
 - `scope.required` is the scope the token lacks, a `scope-token` of [RFC 6749] (§3.3).
 - `standing.stage` is the name of the stage the tenant's billing is in, from the app's
@@ -232,8 +232,10 @@ catalogue share a name. `access` is one of:
   app's own roles or from an engine such as OpenFGA, and is `false` for a resource that
   cannot be found (2.5). While whatever it comes from cannot answer, it is missing, and
   for a resource that cannot be found as for any other. mayi defines no permission model.
-- `scopes`: the scopes the caller's token holds, or `null` for a caller whose access no token
-  limits, such as a person signed in to the app itself.
+- `scopes`: the scopes held by the token the subject of the check is acting through, or `null`
+  if no token limits them, as when a person is signed in to the app itself. The token of a
+  request that asks about somebody else says nothing of theirs: `scopes` is then missing
+  unless it is known another way.
 - `standing`: the `stage` the tenant's billing is in, and `blocks`, what it blocks now. A
   tenant in good standing has a stage and no blocks.
 - `features`: the features the tenant's plan includes.
@@ -287,8 +289,8 @@ A reader MUST conclude as this section says.
 - otherwise has no answer if it is not an object with a boolean `decision`, or if its
   `context` has an `error` that is an object;
 - otherwise refuses. The reason is `context.reason` if that is one of the five and its
-  facts are well formed: the member of its name is an object holding the names and counts
-  of 2.3. `permission` has no facts. If not, the refusal is plain: the reader knows only that
+  facts are well formed: the member of its name is an object holding the names, counts
+  and scope-token of 2.3. `permission` has no facts. If not, the refusal is plain: the reader knows only that
   the answer is no.
 
 A reader keeps the reason and its facts as 2.3 lists them, and ignores every other member.

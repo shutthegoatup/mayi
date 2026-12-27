@@ -48,8 +48,12 @@ type Sources struct {
 	// NotPermitted, and so is a zero Permission that comes with no error.
 	Permissions func(ctx context.Context, queries []Located) ([]Permission, error)
 
-	// Scopes is what the token the subject is using holds, or [Unscoped] if none limits
-	// them. It is needed if an action needs a scope.
+	// Scopes is what the token the subject is acting through holds, or [Unscoped] if none
+	// limits them. It is needed if an action needs a scope.
+	//
+	// The token of the request in ctx is the caller's, and a check may be about somebody
+	// else. Give its scopes only for the subject it was issued to, and the zero ScopeSet,
+	// which is not known, for anyone whose token is not to hand.
 	Scopes func(ctx context.Context, subject Subject) (ScopeSet, error)
 
 	// Standing is where the tenant's billing stands. It is needed unless every action is
