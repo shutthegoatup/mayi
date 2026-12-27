@@ -46,6 +46,7 @@
         "name": {"type": "string", "minLength": 1},
         "resource": {"type": "string", "minLength": 1},
         "access": {"enum": ["read", "write", "change", "exempt"]},
+        "scope": {"$ref": "decision.schema.json#/$defs/scopeToken"},
         "feature": {"type": "string", "minLength": 1},
         "limit": {"type": "string", "minLength": 1}
       },
@@ -65,6 +66,12 @@
       "type": "object",
       "properties": {
         "permitted": {"type": "boolean"},
+        "scopes": {
+          "description": "What the token holds, or null where no token limits the caller.",
+          "type": ["array", "null"],
+          "items": {"$ref": "decision.schema.json#/$defs/scopeToken"},
+          "uniqueItems": true
+        },
         "standing": {
           "type": "object",
           "required": ["stage", "blocks"],
@@ -167,7 +174,13 @@
       "required": ["outcome"],
       "properties": {
         "outcome": {"enum": ["allowed", "refused", "no_answer"]},
-        "reason": {"enum": ["rbac", "standing", "entitlement", "quota"]},
+        "reason": {"enum": ["permission", "scope", "standing", "entitlement", "quota"]},
+        "scope": {
+          "type": "object",
+          "required": ["required"],
+          "properties": {"required": {"$ref": "decision.schema.json#/$defs/scopeToken"}},
+          "additionalProperties": false
+        },
         "standing": {
           "type": "object",
           "required": ["stage"],
@@ -196,36 +209,42 @@
         {
           "type": "object",
           "properties": {"outcome": {"enum": ["allowed", "no_answer"]}},
-          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
         },
         {
           "type": "object",
           "properties": {"outcome": {"const": "refused"}},
-          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+          "not": {"anyOf": [{"required": ["reason"]}, {"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
         },
         {
           "type": "object",
           "required": ["reason"],
-          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "rbac"}},
+          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "permission"}},
+          "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+        },
+        {
+          "type": "object",
+          "required": ["reason", "scope"],
+          "properties": {"outcome": {"const": "refused"}, "reason": {"const": "scope"}},
           "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
         },
         {
           "type": "object",
           "required": ["reason", "standing"],
           "properties": {"outcome": {"const": "refused"}, "reason": {"const": "standing"}},
-          "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+          "not": {"anyOf": [{"required": ["scope"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
         },
         {
           "type": "object",
           "required": ["reason", "entitlement"],
           "properties": {"outcome": {"const": "refused"}, "reason": {"const": "entitlement"}},
-          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+          "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["quota"]}]}
         },
         {
           "type": "object",
           "required": ["reason", "quota"],
           "properties": {"outcome": {"const": "refused"}, "reason": {"const": "quota"}},
-          "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
+          "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}]}
         }
       ]
     },

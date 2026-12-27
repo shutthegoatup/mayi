@@ -129,9 +129,9 @@ func written(t *testing.T, d mayi.Decision) string {
 }
 
 const (
-	yes      = `{"decision":true}`
-	rbac     = `{"decision":false,"context":{"reason":"rbac"}}`
-	noAnswer = `{"decision":false,"context":{"error":{"message":"no answer"}}}`
+	yes          = `{"decision":true}`
+	notPermitted = `{"decision":false,"context":{"reason":"permission"}}`
+	noAnswer     = `{"decision":false,"context":{"error":{"message":"no answer"}}}`
 )
 
 func wantWritten(t *testing.T, got []mayi.Decision, want ...string) {
@@ -161,7 +161,7 @@ func TestTwentyFiveChecksAskEachSourceOnceForEachTenant(t *testing.T) {
 		case 2:
 			queries, want = append(queries, ask(alice, ssoSet, studio1)), append(want, yes)
 		case 3:
-			queries, want = append(queries, ask(bob, projectUpdate, p2)), append(want, rbac)
+			queries, want = append(queries, ask(bob, projectUpdate, p2)), append(want, notPermitted)
 		case 4:
 			queries, want = append(queries, ask(alice, projectUpdate, p2)), append(want, yes)
 		}
@@ -262,9 +262,9 @@ func TestAnOutageLeavesOnlyTheChecksThatNeedItWithoutAnAnswer(t *testing.T) {
 		ask(alice, membersInvite, missing), // cannot be found
 	}
 	for source, want := range map[string][]string{
-		"standing":    {yes, noAnswer, noAnswer, noAnswer, rbac, rbac},
-		"features":    {yes, yes, noAnswer, yes, rbac, rbac},
-		"usage":       {yes, yes, yes, noAnswer, rbac, rbac},
+		"standing":    {yes, noAnswer, noAnswer, noAnswer, notPermitted, notPermitted},
+		"features":    {yes, yes, noAnswer, yes, notPermitted, notPermitted},
+		"usage":       {yes, yes, yes, noAnswer, notPermitted, notPermitted},
 		"permissions": {noAnswer, noAnswer, noAnswer, noAnswer, noAnswer, noAnswer},
 		"tenants":     {noAnswer, noAnswer, noAnswer, noAnswer, noAnswer, noAnswer},
 	} {
@@ -320,7 +320,7 @@ func TestAResourceThatCannotBeFoundIsNotPermitted(t *testing.T) {
 	if got[0] != got[1] {
 		t.Fatalf("a missing resource reads %v and a forbidden one %v: a client can tell them apart", got[0], got[1])
 	}
-	wantWritten(t, got, rbac, rbac)
+	wantWritten(t, got, notPermitted, notPermitted)
 }
 
 // A client that could tell the two apart while the permissions source is down would learn
@@ -348,10 +348,10 @@ func TestNobodyIsPermittedAnythingOnAResourceThatCannotBeFound(t *testing.T) {
 		err    error
 		want   string
 	}{
-		{mayi.Permitted, nil, rbac},
-		{mayi.NotPermitted, nil, rbac},
-		{0, nil, rbac},
-		{mayi.Permitted, errors.New("some are away"), rbac},
+		{mayi.Permitted, nil, notPermitted},
+		{mayi.NotPermitted, nil, notPermitted},
+		{0, nil, notPermitted},
+		{mayi.Permitted, errors.New("some are away"), notPermitted},
 		{0, errors.New("some are away"), noAnswer},
 	} {
 		src := newWorld().sources()
@@ -385,7 +385,7 @@ func TestPermissionsMayAnswerSomeQueriesAndFailTheRest(t *testing.T) {
 		ask(alice, membersInvite, studio1), ask(alice, projectUpdate, p1),
 		ask(alice, membersInvite, studio2), ask(alice, projectUpdate, p2),
 	})
-	wantWritten(t, got, yes, rbac, noAnswer, noAnswer)
+	wantWritten(t, got, yes, notPermitted, noAnswer, noAnswer)
 	if !errors.Is(err, partial) {
 		t.Fatalf("error %v, want the source's", err)
 	}
@@ -464,7 +464,7 @@ func TestWhatTheCatalogueCannotAnswerHasNoAnswer(t *testing.T) {
 			got, err := w.checker().CheckAll(context.Background(), []mayi.Query{
 				ask(alice, membersInvite, studio1), tc.query, ask(bob, membersInvite, studio2),
 			})
-			wantWritten(t, got, yes, noAnswer, rbac)
+			wantWritten(t, got, yes, noAnswer, notPermitted)
 			if !errors.Is(err, tc.want) || strings.Contains(err.Error(), "\n") {
 				t.Fatalf("error %v, want only %v", err, tc.want)
 			}
@@ -665,7 +665,7 @@ func ExampleChecker_Check() {
 	}
 	// Output:
 	// refused: quota (seats, 5 of 5) <nil>
-	// refused: rbac <nil>
+	// refused: permission <nil>
 }
 
 // A source may sort what it is given, such as to query in order, and still answer in the
@@ -693,7 +693,7 @@ func TestASourceMayReorderWhatItIsGiven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !decisions[0].Allowed() || decisions[1].Reason() != mayi.ReasonStanding || decisions[2].Reason() != mayi.ReasonRBAC {
-		t.Errorf("got %v, want allowed, refused by standing and refused by rbac", decisions)
+	if !decisions[0].Allowed() || decisions[1].Reason() != mayi.ReasonStanding || decisions[2].Reason() != mayi.ReasonPermission {
+		t.Errorf("got %v, want allowed, refused by standing and refused by permission", decisions)
 	}
 }

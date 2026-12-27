@@ -5,8 +5,10 @@ export function page(d: Decision | undefined): string {
   if (!d) return "no answer";
   if (d.allowed) return "allowed";
   switch (d.reason) {
-    case "rbac":
+    case "permission":
       return "not permitted";
+    case "scope":
+      return d.scope.required;
     case "standing":
       return d.standing.stage;
     case "entitlement":

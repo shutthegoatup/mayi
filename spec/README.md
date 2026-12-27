@@ -3,18 +3,18 @@
 Status: draft.
 
 mayi answers "may I?" for a person acting on a resource and, when the answer is no, gives
-one coarse reason an app can switch on: the person's role, the tenant's billing standing,
-its plan, or a quota. The app uses the reason to choose what to show: nothing, a payment
-notice, an upsell, or a limit message. mayi decides; the app sells.
+one coarse reason an app can switch on: the person's permission, the scope of the token they
+lent, the tenant's billing standing, its plan, or a quota. The app uses the reason to choose
+what to show: nothing, a payment notice, an upsell, or a limit message. mayi decides; the app sells.
 
 mayi is a profile of the [OpenID AuthZEN Authorization API 1.0][authzen]. Its API is
 AuthZEN's, unchanged: a client that knows only AuthZEN can call a mayi decision point, and
 a mayi client can call any AuthZEN decision point, whose denials it reads as plain
 refusals (6.2). mayi adds:
 
-- what `context` holds, which AuthZEN leaves to the implementation: four values of
-  `reason` and three fact objects (section 2);
-- four [RFC 9457] problem types for a refused request, which AuthZEN does not cover
+- what `context` holds, which AuthZEN leaves to the implementation: five values of
+  `reason` and four fact objects (section 2);
+- five [RFC 9457] problem types for a refused request, which AuthZEN does not cover
   (section 3);
 - rules for a decision point whose caller is a browser, where AuthZEN assumes a trusted
   caller (section 4).
@@ -98,19 +98,21 @@ in this order. It MUST NOT carry `error`.
 
 | Order | `reason` | Fails when | Facts |
 | --- | --- | --- | --- |
-| 1 | `rbac` | the person may not do this to the resource | none |
-| 2 | `standing` | the tenant's billing standing blocks the action | `standing.stage` |
-| 3 | `entitlement` | the tenant's plan does not include a feature the action needs | `entitlement.feature` |
-| 4 | `quota` | a limit the action counts against is used up | `quota.name`, `quota.used`, `quota.hardLimit` |
+| 1 | `permission` | the person may not do this to the resource | none |
+| 2 | `scope` | the caller's token does not hold a scope the action needs | `scope.required` |
+| 3 | `standing` | the tenant's billing standing blocks the action | `standing.stage` |
+| 4 | `entitlement` | the tenant's plan does not include a feature the action needs | `entitlement.feature` |
+| 5 | `quota` | a limit the action counts against is used up | `quota.name`, `quota.used`, `quota.hardLimit` |
 
 The person comes first so that facts about a tenant reach only people who could otherwise
-act. Someone who may not invite members is told `rbac`, and learns nothing about seats or
-billing.
+act. Someone who may not invite members is told `permission`, and learns nothing about seats
+or billing.
 
-2.3. A refusal for `standing`, `entitlement` or `quota` MUST carry the member of that name
-with exactly the facts in the table, and MUST NOT carry the facts of another reason. A
-refusal for `rbac` MUST NOT carry facts.
+2.3. A refusal for `scope`, `standing`, `entitlement` or `quota` MUST carry the member of
+that name with exactly the facts in the table, and MUST NOT carry the facts of another
+reason. A refusal for `permission` MUST NOT carry facts.
 
+- `scope.required` is the scope the token lacks, a `scope-token` of [RFC 6749] (§3.3).
 - `standing.stage` is the name of the stage the tenant's billing is in, from the app's
   own policy, such as `read_only`.
 - `entitlement.feature` is the name of the feature, and `quota.name` the name of the
@@ -122,7 +124,7 @@ URL or message copy, in a fact object or beside it. The app turns the reason int
 in its own words.
 
 2.5. A decision point MUST NOT reveal whether a resource exists. One it cannot find is
-answered as one the person has no permission on: `rbac`, or no answer (2.6) while the
+answered as one the person has no permission on: `permission`, or no answer (2.6) while the
 decision point cannot tell what people are permitted.
 
 2.6. **No answer.** When a decision point cannot answer a check, it MUST answer that check
@@ -133,7 +135,7 @@ missing input, and a block the producer does not know. mayi defines no members o
 No answer for one check MUST NOT fail the others in the request.
 
 ```json
-{ "decision": false, "context": { "reason": "rbac" } }
+{ "decision": false, "context": { "reason": "permission" } }
 { "decision": false, "context": { "reason": "standing", "standing": { "stage": "read_only" } } }
 { "decision": false, "context": { "error": { "message": "unknown action" } } }
 ```
@@ -148,12 +150,13 @@ extension members are the reason's facts, exactly as in the decision.
 
 | `type` | `title` | Extension member |
 | --- | --- | --- |
-| `https://shutthegoatup.com/mayi/problems/rbac` | `Not permitted` | none |
+| `https://shutthegoatup.com/mayi/problems/permission` | `Not permitted` | none |
+| `https://shutthegoatup.com/mayi/problems/scope` | `Not in the token's scope` | `scope` |
 | `https://shutthegoatup.com/mayi/problems/standing` | `Billing standing does not allow this` | `standing` |
 | `https://shutthegoatup.com/mayi/problems/entitlement` | `Not included in the plan` | `entitlement` |
 | `https://shutthegoatup.com/mayi/problems/quota` | `Limit reached` | `quota` |
 
-3.2. The response status and the `status` member MUST be 403, for all four: the server
+3.2. The response status and the `status` member MUST be 403, for all five: the server
 "understood the request but refuses to fulfill it" ([RFC 9110 §15.5.4][rfc9110-403]). 402
 is "reserved for future use" ([§15.5.3][rfc9110-402]).
 
@@ -165,8 +168,12 @@ them. [RFC 9457] asks that an `https` type lead to its documentation, and these 
 lead here before 0.1 is released.
 
 3.5. An API MAY keep a problem type of its own for a permission refusal, and MAY answer
-404 to hide a resource, as it always has. `rbac` exists so that every refusal can be
+404 to hide a resource, as it always has. `permission` exists so that every refusal can be
 written the same way.
+
+3.6. A refusal for `scope` SHOULD carry the challenge of [RFC 6750] (§3.1), so that an OAuth
+client that knows nothing of mayi can ask for the scope:
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="projects:write"`.
 
 ```http
 POST /api/v1/studios/st_9/members
@@ -208,7 +215,8 @@ How a producer reaches a decision from what it knows, which it MUST do as this s
 says. The inputs are values; where they come from is the app's business.
 
 5.1. An action is declared with a `name`, the `resource` type it acts on, an `access`, and
-optionally a `feature` it needs and a `limit` it counts against. No two actions in a
+optionally a `scope` a token must hold for it, a `feature` it needs and a `limit` it counts
+against. No two actions in a
 catalogue share a name. `access` is one of:
 
 - `read`: leaves data as it was;
@@ -224,6 +232,10 @@ catalogue share a name. `access` is one of:
   app's own roles or from an engine such as OpenFGA, and is `false` for a resource that
   cannot be found (2.5). While whatever it comes from cannot answer, it is missing, and
   for a resource that cannot be found as for any other. mayi defines no permission model.
+- `scopes`: the scopes held by the token the subject of the check is acting through, or `null`
+  if no token limits them, as when a person is signed in to the app itself. The token of a
+  request that asks about somebody else says nothing of theirs: `scopes` is then missing
+  unless it is known another way.
 - `standing`: the `stage` the tenant's billing is in, and `blocks`, what it blocks now. A
   tenant in good standing has a stage and no blocks.
 - `features`: the features the tenant's plan includes.
@@ -233,12 +245,14 @@ catalogue share a name. `access` is one of:
 than the action declares, has no answer (2.6), whatever the inputs. For any other check a
 producer takes these steps in order and stops at the first that settles it:
 
-1. `permitted` is `false`: refuse with `rbac`.
-2. The action is not `exempt`, and `blocks` holds a block that refuses its `access` (5.5):
+1. `permitted` is `false`: refuse with `permission`.
+2. The action needs a `scope`, and `scopes` is a list that does not hold it: refuse with
+   `scope`, naming the scope.
+3. The action is not `exempt`, and `blocks` holds a block that refuses its `access` (5.5):
    refuse with `standing`, giving the `stage`.
-3. The action needs a `feature` that is not in `features`: refuse with `entitlement`,
+4. The action needs a `feature` that is not in `features`: refuse with `entitlement`,
    naming the feature.
-4. The action counts against a `limit` that has a `hardLimit`, and `used ≥ hardLimit`:
+5. The action counts against a `limit` that has a `hardLimit`, and `used ≥ hardLimit`:
    refuse with `quota`, naming the limit and giving its `used` and `hardLimit`.
 
 Otherwise the check is allowed. A limit with no `hardLimit` never refuses, and one whose
@@ -246,10 +260,10 @@ Otherwise the check is allowed. A limit with no `hardLimit` never refuses, and o
 add more.
 
 5.4. If the input a step needs is missing, the check has no answer (2.6). The steps before
-it still apply: a person who is not permitted is refused with `rbac` whatever else is
-missing. Step 1 needs `permitted`; step 2 needs `standing` unless the action is `exempt`;
-step 3 needs `features` if the action needs a feature; step 4 needs the limit's entry in
-`limits` if the action counts against one.
+it still apply: a person who is not permitted is refused with `permission` whatever else is
+missing. Step 1 needs `permitted`; step 2 needs `scopes` if the action needs a scope;
+step 3 needs `standing` unless the action is `exempt`; step 4 needs `features` if the action
+needs a feature; step 5 needs the limit's entry in `limits` if the action counts against one.
 
 5.5. What each block refuses:
 
@@ -262,7 +276,7 @@ step 3 needs `features` if the action needs a feature; step 4 needs the limit's 
 
 The blocks are independent: `entitlement` alone leaves `change` allowed, so a tenant whose
 subscription has ended can take out another. A block the producer does not know might
-refuse anything. If a block it knows refuses the access, step 2 refuses as usual; if none
+refuse anything. If a block it knows refuses the access, step 3 refuses as usual; if none
 does, the check has no answer.
 
 ## 6. Reading
@@ -274,21 +288,21 @@ A reader MUST conclude as this section says.
 - allows if and only if it is an object whose `decision` is the JSON value `true`;
 - otherwise has no answer if it is not an object with a boolean `decision`, or if its
   `context` has an `error` that is an object;
-- otherwise refuses. The reason is `context.reason` if that is one of the four and its
-  facts are well formed: the member of its name is an object holding the names and counts
-  of 2.3. `rbac` has no facts. If not, the refusal is plain: the reader knows only that
+- otherwise refuses. The reason is `context.reason` if that is one of the five and its
+  facts are well formed: the member of its name is an object holding the names, counts
+  and scope-token of 2.3. `permission` has no facts. If not, the refusal is plain: the reader knows only that
   the answer is no.
 
 A reader keeps the reason and its facts as 2.3 lists them, and ignores every other member.
 
-6.2. A reader MUST NOT treat a plain refusal as `standing`, `entitlement` or `quota`. It
-knows of nothing to pay for, buy or free up. A deny from an AuthZEN decision point that
-does not know mayi reads as a plain refusal.
+6.2. A reader MUST NOT treat a plain refusal as `scope`, `standing`, `entitlement` or
+`quota`. It knows of nothing to ask for, pay for, buy or free up. A deny from an AuthZEN
+decision point that does not know mayi reads as a plain refusal.
 
 6.3. An Evaluations response is read item by item, in the order asked. If `evaluations` is
 not an array of as many items as were asked, every check has no answer.
 
-6.4. A problem is a mayi refusal if it is an object whose `type` is one of the four in
+6.4. A problem is a mayi refusal if it is an object whose `type` is one of the five in
 3.1. It is read as that reason, with the extension members as its facts, and as a plain
 refusal if they are not well formed. Any other `type` that starts with
 `https://shutthegoatup.com/mayi/problems/` is a plain refusal: a reason this reader does
@@ -308,7 +322,7 @@ one of the problems of section 3, which would say that the answer is no.
 
 - A `decide` case gives the catalogue, what was asked and the inputs of 5.2. It expects
   the `decision` a producer MUST return and, for a refusal, the `problem` that refuses a
-  request for it (3.5 lets an API answer `rbac` in its own way instead). Both are compared
+  request for it (3.5 lets an API answer `permission` in its own way instead). Both are compared
   as JSON values, on the members this specification defines: any other, such as a
   problem's `detail`, is left out. For no answer, the content of `error` is not compared.
 - A `read` case gives a decision, an Evaluations response to a number of `checks`, or a
@@ -345,15 +359,18 @@ the version. The problem type URIs carry none.
   way: a machine-readable reason code for a denial, informational when it is not
   recognised.
 - [RFC 9457] and [RFC 9110]: the problem and its status.
+- [RFC 6749] and [RFC 6750]: the scope and its challenge.
 - [RFC 9425]: `name`, `used` and `hardLimit`. [RFC 8620]: the range of a count.
 - [Kill Bill's blocking states][killbill]: the blocks `entitlement`, `change` and
   `billing`. `writes` is mayi's.
 
-The four reasons, their order and the three fact objects are mayi's own.
+The five reasons, their order and the four fact objects are mayi's own.
 
 [authzen]: https://openid.net/specs/authorization-api-1_0.html
 [authzen-cert]: https://github.com/openid/authzen/blob/7a205fd2c7be7c977db524bfe79175529002d88a/certification/authorization-api-1_0-scenario.md
 [authzen-arap]: https://github.com/openid/authzen/blob/83147c0009a4a609ad11ea5c1077ff86291eef86/profiles/authzen-access-request-approval/authzen-access-request-approval-profile-1_0.md
+[RFC 6749]: https://www.rfc-editor.org/rfc/rfc6749
+[RFC 6750]: https://www.rfc-editor.org/rfc/rfc6750
 [RFC 9457]: https://www.rfc-editor.org/rfc/rfc9457
 [RFC 9110]: https://www.rfc-editor.org/rfc/rfc9110
 [rfc9110-403]: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4

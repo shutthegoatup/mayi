@@ -25,9 +25,29 @@
       "expect": {"outcome": "allowed"}
     },
     {
-      "name": "rbac",
-      "decision": {"decision": false, "context": {"reason": "rbac"}},
-      "expect": {"outcome": "refused", "reason": "rbac"}
+      "name": "permission",
+      "decision": {"decision": false, "context": {"reason": "permission"}},
+      "expect": {"outcome": "refused", "reason": "permission"}
+    },
+    {
+      "name": "scope",
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:write"}}},
+      "expect": {"outcome": "refused", "reason": "scope", "scope": {"required": "projects:write"}}
+    },
+    {
+      "name": "scope without the scope it needs is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": ""}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "scope that is two scopes is a plain refusal",
+      "decision": {"decision": false, "context": {"reason": "scope", "scope": {"required": "projects:read projects:write"}}},
+      "expect": {"outcome": "refused"}
+    },
+    {
+      "name": "a scope problem",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/scope", "title": "Not in the token's scope", "status": 403, "scope": {"required": "projects:write"}},
+      "expect": {"outcome": "refused", "reason": "scope", "scope": {"required": "projects:write"}}
     },
     {
       "name": "standing",
@@ -50,9 +70,9 @@
       "expect": {"outcome": "refused", "reason": "quota", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}
     },
     {
-      "name": "rbac ignores facts sent with it",
-      "decision": {"decision": false, "context": {"reason": "rbac", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
-      "expect": {"outcome": "refused", "reason": "rbac"}
+      "name": "permission ignores facts sent with it",
+      "decision": {"decision": false, "context": {"reason": "permission", "quota": {"name": "seats", "used": 5, "hardLimit": 5}}},
+      "expect": {"outcome": "refused", "reason": "permission"}
     },
     {
       "name": "another reason's facts beside its own are ignored",
@@ -181,17 +201,17 @@
     },
     {
       "name": "an error that is false is not an error",
-      "decision": {"decision": false, "context": {"error": false, "reason": "rbac"}},
-      "expect": {"outcome": "refused", "reason": "rbac"}
+      "decision": {"decision": false, "context": {"error": false, "reason": "permission"}},
+      "expect": {"outcome": "refused", "reason": "permission"}
     },
     {
       "name": "a null error is not an error",
-      "decision": {"decision": false, "context": {"error": null, "reason": "rbac"}},
-      "expect": {"outcome": "refused", "reason": "rbac"}
+      "decision": {"decision": false, "context": {"error": null, "reason": "permission"}},
+      "expect": {"outcome": "refused", "reason": "permission"}
     },
     {
       "name": "a missing decision is no answer",
-      "decision": {"context": {"reason": "rbac"}},
+      "decision": {"context": {"reason": "permission"}},
       "expect": {"outcome": "no_answer"}
     },
     {
@@ -229,8 +249,8 @@
     {
       "name": "one malformed answer does not spoil the others",
       "checks": 3,
-      "response": {"evaluations": [{"decision": true}, null, {"decision": false, "context": {"reason": "rbac"}}]},
-      "expect": [{"outcome": "allowed"}, {"outcome": "no_answer"}, {"outcome": "refused", "reason": "rbac"}]
+      "response": {"evaluations": [{"decision": true}, null, {"decision": false, "context": {"reason": "permission"}}]},
+      "expect": [{"outcome": "allowed"}, {"outcome": "no_answer"}, {"outcome": "refused", "reason": "permission"}]
     },
     {
       "name": "fewer answers than asked is no answer for every check",
@@ -272,14 +292,14 @@
       "expect": {"outcome": "refused", "reason": "entitlement", "entitlement": {"feature": "custom_domain"}}
     },
     {
-      "name": "an rbac problem",
-      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403},
-      "expect": {"outcome": "refused", "reason": "rbac"}
+      "name": "a permission problem",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403},
+      "expect": {"outcome": "refused", "reason": "permission"}
     },
     {
-      "name": "an rbac problem ignores facts sent with it",
-      "problem": {"type": "https://shutthegoatup.com/mayi/problems/rbac", "title": "Not permitted", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
-      "expect": {"outcome": "refused", "reason": "rbac"}
+      "name": "a permission problem ignores facts sent with it",
+      "problem": {"type": "https://shutthegoatup.com/mayi/problems/permission", "title": "Not permitted", "status": 403, "quota": {"name": "seats", "used": 5, "hardLimit": 5}},
+      "expect": {"outcome": "refused", "reason": "permission"}
     },
     {
       "name": "the app's detail and instance are ignored",

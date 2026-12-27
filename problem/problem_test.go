@@ -42,8 +42,8 @@ func TestARefusalIsWrittenAsItsProblem(t *testing.T) {
 		change       func(*mayi.Inputs)
 		start, facts string
 	}{
-		"rbac": {func(in *mayi.Inputs) { in.Permission = mayi.NotPermitted },
-			`{"type":"https://shutthegoatup.com/mayi/problems/rbac","title":"Not permitted","status":403`, ``},
+		"permission": {func(in *mayi.Inputs) { in.Permission = mayi.NotPermitted },
+			`{"type":"https://shutthegoatup.com/mayi/problems/permission","title":"Not permitted","status":403`, ``},
 		"standing": {func(in *mayi.Inputs) {
 			in.Standing = mayi.Standing{Stage: "read_only", Blocks: []mayi.Block{mayi.BlockWrites}}
 		}, `{"type":"https://shutthegoatup.com/mayi/problems/standing","title":"Billing standing does not allow this","status":403`,
@@ -75,6 +75,44 @@ func TestARefusalIsWrittenAsItsProblem(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAScopeRefusalKeepsTheAppsOwnChallenge(t *testing.T) {
+	c := mayi.NewCatalogue()
+	remove := c.Action("project.delete", "studio", mayi.Exempt, mayi.Within(c.Scope("projects:write")))
+	d, err := mayi.Decide(remove, studio, mayi.Inputs{Permission: mayi.Permitted, Scopes: mayi.Scopes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const own = `Bearer resource_metadata="https://app.example/.well-known/oauth-protected-resource"`
+	rec := httptest.NewRecorder()
+	rec.Header().Set("WWW-Authenticate", own)
+	problem.Write(rec, d)
+	if got := rec.Header().Values("WWW-Authenticate"); len(got) != 1 || got[0] != own {
+		t.Errorf("challenges %q, want %q", got, own)
+	}
+}
+
+func TestAScopeRefusalChallengesAnOAuthClient(t *testing.T) {
+	c := mayi.NewCatalogue()
+	remove := c.Action("project.delete", "studio", mayi.Exempt, mayi.Within(c.Scope("projects:write")))
+	for want, permission := range map[string]mayi.Permission{
+		`Bearer error="insufficient_scope", scope="projects:write"`: mayi.Permitted,
+		"": mayi.NotPermitted,
+	} {
+		d, err := mayi.Decide(remove, studio, mayi.Inputs{Permission: permission, Scopes: mayi.Scopes()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		problem.Write(rec, d)
+		if got := rec.Header().Get("WWW-Authenticate"); got != want || rec.Code != http.StatusForbidden {
+			t.Errorf("%v: status %d, challenge %q, want %q", d, rec.Code, got, want)
+		}
+		if got := problem.Challenge(d); got != want {
+			t.Errorf("%v: Challenge gives %q, want %q", d, got, want)
+		}
 	}
 }
 

@@ -48,6 +48,14 @@ type Sources struct {
 	// NotPermitted, and so is a zero Permission that comes with no error.
 	Permissions func(ctx context.Context, queries []Located) ([]Permission, error)
 
+	// Scopes is what the token the subject is acting through holds, or [Unscoped] if none
+	// limits them. It is needed if an action needs a scope.
+	//
+	// The token of the request in ctx is the caller's, and a check may be about somebody
+	// else. Give its scopes only for the subject it was issued to, and the zero ScopeSet,
+	// which is not known, for anyone whose token is not to hand.
+	Scopes func(ctx context.Context, subject Subject) (ScopeSet, error)
+
 	// Standing is where the tenant's billing stands. It is needed unless every action is
 	// Exempt.
 	Standing func(ctx context.Context, tenant Tenant) (Standing, error)
@@ -84,6 +92,9 @@ func New(cat *Catalogue, src Sources) *Checker {
 		panic("mayi: a checker needs the Tenants and Permissions sources")
 	}
 	for _, a := range cat.actions {
+		if _, ok := a.Scope(); ok && src.Scopes == nil {
+			panic(fmt.Sprintf("mayi: action %q needs a scope, and there is no Scopes source", a.name))
+		}
 		if a.access != Exempt && src.Standing == nil {
 			panic(fmt.Sprintf("mayi: action %q is not Exempt, and there is no Standing source", a.name))
 		}
@@ -107,6 +118,12 @@ func (c *Checker) Check(ctx context.Context, q Query) (Decision, error) {
 	return decisions[0], err
 }
 
+// subjectScopes is what the source said of one subject's token, or why it is not known.
+type subjectScopes struct {
+	held ScopeSet
+	err  error
+}
+
 // tenantFacts is what the sources said of one tenant, and what its checks need of them.
 type tenantFacts struct {
 	needsStanding, needsFeatures bool
@@ -120,9 +137,9 @@ type tenantFacts struct {
 // has no answer has none, and is nil if all were answered: one query without an answer
 // does not take the others' answers away.
 //
-// Whatever the number of queries, Tenants and Permissions are each asked once, and
-// Standing, Features and Usage once for each tenant, and only for what the checks its
-// people are permitted to make need.
+// Whatever the number of queries, Tenants and Permissions are each asked once, Scopes
+// once for each subject, and Standing, Features and Usage once for each tenant, and only for
+// what permitted checks need.
 func (c *Checker) CheckAll(ctx context.Context, queries []Query) ([]Decision, error) {
 	decisions := make([]Decision, len(queries))
 	errs := make([]error, len(queries))
@@ -144,12 +161,18 @@ func (c *Checker) CheckAll(ctx context.Context, queries []Query) ([]Decision, er
 	tenants, tenantsErr := c.tenants(ctx, queries, live)
 	permissions, permissionsErr := c.permissions(ctx, queries, live, tenants)
 
+	scopes := map[Subject]subjectScopes{}
 	facts := map[Tenant]*tenantFacts{}
 	var order []Tenant
 	for _, i := range live {
 		q := queries[i]
 		if permissions[q] != Permitted {
 			continue
+		}
+		if _, ok := q.Action.Scope(); ok {
+			if _, asked := scopes[q.Subject]; !asked {
+				scopes[q.Subject] = c.scopes(ctx, q.Subject)
+			}
 		}
 		t := tenants[q.Resource]
 		f := facts[t]
@@ -174,6 +197,9 @@ func (c *Checker) CheckAll(ctx context.Context, queries []Query) ([]Decision, er
 		q := queries[i]
 		in := Inputs{Permission: permissions[q]}
 		causes := map[input]error{inputPermission: errors.Join(tenantsErr, permissionsErr)}
+		if s, ok := scopes[q.Subject]; ok {
+			in.Scopes, causes[inputScopes] = s.held, s.err
+		}
 		if f := facts[tenants[q.Resource]]; f != nil && in.Permission == Permitted {
 			in.Standing, in.Features, in.Usage = f.in.Standing, f.in.Features, f.in.Usage
 			for k, v := range f.causes {
@@ -260,6 +286,19 @@ func (c *Checker) permissions(ctx context.Context, queries []Query, live []int, 
 		err = fmt.Errorf("the permissions source: %w", err)
 	}
 	return permissions, err
+}
+
+// scopes asks what the subject's token holds. On an error it is not known.
+func (c *Checker) scopes(ctx context.Context, s Subject) subjectScopes {
+	err := errNoSource
+	var held ScopeSet
+	if c.src.Scopes != nil {
+		held, err = c.src.Scopes(ctx, s)
+	}
+	if err != nil {
+		return subjectScopes{err: fmt.Errorf("the %s source: %w", inputScopes, err)}
+	}
+	return subjectScopes{held: held}
 }
 
 // ask fills in what the tenant's permitted checks need. A source that fails leaves its

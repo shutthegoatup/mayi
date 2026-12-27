@@ -1,11 +1,11 @@
 # mayi
 
 May I? Libraries for asking whether a person may do something and, when the
-answer is no, why: their role, the tenant's billing standing, its plan, or a quota. The
-engine decides; the app sells.
+answer is no, why: their permission, the scope of the token they lent, the tenant's billing
+standing, its plan, or a quota. The engine decides; the app sells.
 
 mayi is a profile of the [OpenID AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0.html).
-It adds four values of `context.reason`, three small fact objects, and four
+It adds five values of `context.reason`, four small fact objects, and five
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem types.
 
 ```json
@@ -19,7 +19,7 @@ It adds four values of `context.reason`, three small fact objects, and four
   - a writer of that catalogue for TypeScript (`Catalogue.WriteTypeScript`), so that a
     client's action names are its server's;
   - a checker (`mayi.New`) that answers one check or many from the app's own sources,
-    asking each source once for each tenant however many checks there are;
+    asking each source once for each tenant, or person, however many checks there are;
   - package `authzen`, which serves the checker at AuthZEN's two evaluation endpoints and
     its metadata document;
   - package `problem`, which refuses a request with the answer.

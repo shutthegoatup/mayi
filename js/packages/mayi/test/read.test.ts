@@ -96,9 +96,9 @@ describe("a reader", () => {
 
   test("reads only a value's own members", () => {
     assert.equal(readDecision(Object.create({ decision: true })), undefined);
-    const inherited = Object.assign(Object.create({ context: { reason: "rbac" } }), { decision: false });
+    const inherited = Object.assign(Object.create({ context: { reason: "permission" } }), { decision: false });
     assert.deepStrictEqual(readDecision(inherited), { allowed: false });
-    assert.equal(readProblem(Object.create({ type: "https://shutthegoatup.com/mayi/problems/rbac" })), undefined);
+    assert.equal(readProblem(Object.create({ type: "https://shutthegoatup.com/mayi/problems/permission" })), undefined);
   });
 
   test("gives each check its own answer", () => {

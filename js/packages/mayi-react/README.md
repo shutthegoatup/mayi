@@ -15,58 +15,63 @@ import { catalogue } from "./mayi.gen.ts";
 
 const client = createClient({ catalogue, url: "/access/v1/evaluations", subject });
 
-// "studio" is the type of resource a check is about when it names none.
+// "studio" is the type of resource a check may leave out: the provider's.
 export const { MayIProvider, MayI, useMayI, queries } = createMayI(client, "studio");
 ```
 
-```tsx
-<QueryClientProvider client={queryClient}>
-  <MayIProvider
-    resource={{ type: "studio", id: studioId }}
-    refused={{
-      entitlement: UpsellCard, // the app's own copy, plans and prices
-      quota: LimitReached,
-      standing: BillingNotice,
-      rbac: null, // nothing
-    }}
-  >
-    <App />
-  </MayIProvider>
-</QueryClientProvider>
-```
+That is all a check needs inside a `QueryClientProvider`. A `<MayIProvider>` is optional. It
+saves naming the same resource in every check below it, and renders them all again when it
+does, which matters [when the person changes](#when-the-person-changes).
 
-`refused` says what a refusal shows, by its reason: a component given the refusal as
-`decision`, or `null` for nothing. It names all four reasons, so a reason nobody decided
-how to show does not compile. Declare the components outside render, as any component is.
+```tsx
+<MayIProvider resource={{ type: "studio", id: studioId }}>
+  <App />
+</MayIProvider>
+```
 
 ## Asking
 
 ```tsx
-<MayI do="members.invite">
-  <InviteButton />
-</MayI>
-
+// names its resource, so it needs no provider
 <MayI do="project.update" on={{ type: "project", id }}>
   <EditButton />
 </MayI>
 
-// one place shows something of its own for a reason
-<MayI do="members.invite" quota={(d) => <SeatsFull used={d.quota.used} of={d.quota.hardLimit} />}>
+// about the provider's studio, and says why not
+<MayI
+  do="members.invite"
+  standing={<PayYourBill />}
+  quota={(d) => <SeatsFull used={d.quota.used} of={d.quota.hardLimit} />}
+  permission={<AskAnOwner />}
+>
   <InviteButton />
 </MayI>
 ```
 
-- **Yes shows the children. A refusal never does.** It shows what the check gives for
-  its reason (something to render, a function of the refusal, or `null`), else what the
-  provider gives.
+- **Yes shows the children. A refusal never does.** It shows what the check gives for its
+  reason, something to render or a function of the refusal, and otherwise nothing.
+- **There is one reason, whatever order the props are in.** The server gives the first that
+  fails: `permission`, `scope`, `standing`, `entitlement`, then `quota`. So a page never
+  offers an upgrade to someone who may not do the thing anyway, and agrees with the API's own
+  refusal.
 - **A refusal with no reason shows nothing.** One whose reason this build does not know,
-  or whose facts cannot be read, is a plain no. It is never shown as one of the four.
+  or whose facts cannot be read, is a plain no. It is never shown as one of the five.
 - **Names the compiler knows.** `do` is an action in the catalogue and `on` a resource of
   that action's type, or the page does not compile. `on` may be left out only for an
   action done to the provider's type of resource. One given as `undefined`, such as while
   it loads, has no answer: the check does not fall back to the provider's.
 - **One request.** The checks in a render go to the server together, however many there
   are, and the same check in two places is asked once.
+
+An app that shows the same for a reason everywhere wraps `<MayI>` once:
+
+```tsx
+function Gate<A extends keyof typeof catalogue & string>(
+  props: MayIProps<typeof catalogue, "studio", A>,
+) {
+  return <MayI standing={<PayYourBill />} {...props} />;
+}
+```
 
 By hand, with the same answers:
 
@@ -82,18 +87,18 @@ switch (d.reason) {
   case "standing":
     return <BillingNotice stage={d.standing.stage} />;
   default:
-    return null; // rbac, or a reason this build does not know
+    return null; // permission, or a reason this build does not know
 }
 ```
 
 Who can fix it is another check:
 
 ```tsx
-function UpsellCard({ decision }: { decision: RefusedFor<"entitlement"> }) {
+function UpsellCard({ feature }: { feature: string }) {
   return (
     <Card>
-      <p>{t(`upsell.${decision.entitlement.feature}`)}</p>
-      <MayI do="plan.change" rbac={<p>{t("upsell.askAnOwner")}</p>}>
+      <p>{t(`upsell.${feature}`)}</p>
+      <MayI do="plan.change" permission={<p>{t("upsell.askAnOwner")}</p>}>
         <UpgradeButton />
       </MayI>
     </Card>
@@ -105,8 +110,8 @@ function UpsellCard({ decision }: { decision: RefusedFor<"entitlement"> }) {
 
 There is no answer while a check is being asked, when the server cannot say or cannot be
 reached, and while nobody is signed in. That is neither yes nor no. `useMayI` gives
-`undefined`, and `<MayI>` hides its children, or shows them under a provider with
-`noAnswer="show"`. An app decides that once and writes it down
+`undefined`, and `<MayI>` hides its children, or shows them if the app was set up with
+`createMayI(client, "studio", { noAnswer: "show" })`. An app decides that once and writes it down
 ([the specification](../../../spec/README.md), section 6.5).
 
 - A check with no answer is asked again up to three times, as TanStack Query retries by
@@ -114,8 +119,8 @@ reached, and while nobody is signed in. That is neither yes nor no. `useMayI` gi
   has since signed out is not asked again as them.
 - An answer the page already has stays until a newer one comes. Asking again and getting
   no answer does not take it away.
-- A check the page wrote wrongly is not "no answer": a resource with no id, a `<MayI>`
-  with no provider above it. It is thrown at once, to the nearest error boundary.
+- A check the page wrote wrongly is not "no answer": a resource with no id, or no
+  resource and no provider above it. It is thrown at once, to the nearest error boundary.
 
 ## Keeping answers current
 
@@ -142,12 +147,13 @@ The signed-in person is part of each key, and an answer is kept only for the per
 was asked for. The server is not: give each `createMayI` a `QueryClient` of its own if an
 app asks two.
 
-A check reads who is signed in when it renders, and it renders whenever its provider
-does. So put the provider where it renders again when the person changes: every check
-below it then asks for the new person, and shows none of the last one's answers
-meanwhile.
+A check reads who is signed in when it renders, and every check below a provider renders
+whenever the provider does. So put a provider where it renders again when the person
+changes: the checks then ask for the new person, and show none of the last one's answers
+meanwhile. Without a provider, give the signed-in part of the page the person's id as its
+`key`, which does the same.
 
-Where the provider would not render again, call
+Where a check would not render again, call
 `queryClient.resetQueries({ queryKey: queries.all })` when the person changes. It drops
 the last person's answers, and every check that showed one asks for whoever is signed in
 now, or hides if nobody is. Without it such a check keeps showing the last person's

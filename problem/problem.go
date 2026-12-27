@@ -14,7 +14,8 @@ import (
 const TypePrefix = "https://shutthegoatup.com/mayi/problems/"
 
 var titles = map[mayi.Reason]string{
-	mayi.ReasonRBAC:        "Not permitted",
+	mayi.ReasonPermission:  "Not permitted",
+	mayi.ReasonScope:       "Not in the token's scope",
 	mayi.ReasonStanding:    "Billing standing does not allow this",
 	mayi.ReasonEntitlement: "Not included in the plan",
 	mayi.ReasonQuota:       "Limit reached",
@@ -39,6 +40,9 @@ func (p Problem) MarshalJSON() ([]byte, error) {
 	if !ok {
 		return nil, ErrNotRefused
 	}
+	type scope struct {
+		Required string `json:"required"`
+	}
 	type standing struct {
 		Stage string `json:"stage"`
 	}
@@ -50,11 +54,14 @@ func (p Problem) MarshalJSON() ([]byte, error) {
 		Title       string       `json:"title"`
 		Status      int          `json:"status"`
 		Detail      string       `json:"detail,omitempty"`
+		Scope       *scope       `json:"scope,omitempty"`
 		Standing    *standing    `json:"standing,omitempty"`
 		Entitlement *entitlement `json:"entitlement,omitempty"`
 		Quota       *mayi.Quota  `json:"quota,omitempty"`
 	}{Type: TypePrefix + string(p.Decision.Reason()), Title: title, Status: http.StatusForbidden, Detail: p.Detail}
 	switch p.Decision.Reason() {
+	case mayi.ReasonScope:
+		body.Scope = &scope{p.Decision.Scope()}
 	case mayi.ReasonStanding:
 		body.Standing = &standing{p.Decision.Stage()}
 	case mayi.ReasonEntitlement:
@@ -66,7 +73,19 @@ func (p Problem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(body)
 }
 
-// ServeHTTP writes the problem with status 403. A decision that is not a refusal gets a
+// Challenge is the WWW-Authenticate that tells an OAuth client which scope to ask for (RFC
+// 6750, section 3.1), and empty unless the reason is [mayi.ReasonScope]. [Problem.ServeHTTP]
+// sends it; this is for an app that writes its responses itself.
+func Challenge(d mayi.Decision) string {
+	if d.Scope() == "" {
+		return ""
+	}
+	// A declared scope has no character that a quoted string escapes.
+	return `Bearer error="insufficient_scope", scope="` + d.Scope() + `"`
+}
+
+// ServeHTTP writes the problem with status 403, and a refusal for a scope with the challenge
+// that tells an OAuth client which to ask for, unless w has a WWW-Authenticate already. A decision that is not a refusal gets a
 // plain 500 instead: no answer must not read as "no", and an allowed request has no
 // business here.
 func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
@@ -75,6 +94,9 @@ func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	if err != nil {
 		status = http.StatusInternalServerError
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500}`)
+	}
+	if challenge := Challenge(p.Decision); challenge != "" && w.Header().Get("WWW-Authenticate") == "" {
+		w.Header().Set("WWW-Authenticate", challenge)
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)

@@ -1,11 +1,13 @@
 // Package mayi answers "may I?" for a person acting on a resource and, when the answer is
-// no, gives one reason an app can switch on: the person's role, the tenant's billing
-// standing, its plan, or a quota. It implements the [mayi specification], a profile of
+// no, gives one reason an app can switch on: the person's permission, the scope
+// of the token they lent, the tenant's billing standing, its plan, or a quota. It implements the [mayi specification], a profile of
 // the OpenID AuthZEN Authorization API.
 //
 // An app declares its actions in a [Catalogue] and gives a [Checker] the [Sources] of what
-// it knows: who is permitted, each tenant's standing, plan and usage. [Checker.Check]
-// answers one check and [Checker.CheckAll] many, asking each source once for each tenant.
+// it knows: who is permitted, what their token holds, each tenant's standing, plan
+// and usage. [Checker.Check]
+// answers one check and [Checker.CheckAll] many, asking each source once for each tenant
+// or subject.
 // [Decide] is the rule underneath, for an app that has the inputs in hand.
 //
 // Package problem refuses a request with the answer, and package authzen serves a checker

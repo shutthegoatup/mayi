@@ -91,10 +91,10 @@ func post(h http.Handler, body string, headers ...header) *httptest.ResponseReco
 }
 
 const (
-	yes      = `{"decision":true}`
-	rbac     = `{"decision":false,"context":{"reason":"rbac"}}`
-	quota    = `{"decision":false,"context":{"reason":"quota","quota":{"name":"seats","used":5,"hardLimit":5}}}`
-	noAnswer = spectest.WrittenNoAnswer
+	yes          = `{"decision":true}`
+	notPermitted = `{"decision":false,"context":{"reason":"permission"}}`
+	quota        = `{"decision":false,"context":{"reason":"quota","quota":{"name":"seats","used":5,"hardLimit":5}}}`
+	noAnswer     = spectest.WrittenNoAnswer
 
 	invite = `{"subject":{"type":"user","id":"u_42"},"action":{"name":"members.invite"},"resource":{"type":"studio","id":"st_9"}}`
 )
@@ -195,7 +195,7 @@ func TestSeveralChecksAreAnsweredInTheOrderAsked(t *testing.T) {
 			{"resource": {"type": "project", "id": "p_7"}},
 			{"action": {"name": ""}, "resource": {"type": "", "id": ""}}
 		]}`)
-	wantBody(t, w, http.StatusOK, `{"evaluations":[`+strings.Join([]string{quota, yes, rbac, noAnswer, noAnswer, noAnswer}, ",")+`]}`)
+	wantBody(t, w, http.StatusOK, `{"evaluations":[`+strings.Join([]string{quota, yes, notPermitted, noAnswer, noAnswer, noAnswer}, ",")+`]}`)
 }
 
 func TestARequestMayAskOnlyAboutTheSessionsPerson(t *testing.T) {
@@ -237,16 +237,16 @@ func TestPropertiesAndContextChangeNoDecision(t *testing.T) {
 		"subject": {"type": "user", "id": "u_7", "properties": {"role": "owner", "admin": true}},
 		"action": {"name": "members.invite", "properties": {"permitted": true}},
 		"resource": {"type": "studio", "id": "st_9", "properties": {"owner": "u_7", "tenant": "st_1"}},
-		"context": {"admin": true, "reason": "rbac", "decision": true}}`
-	wantBody(t, post(server.Evaluation(), plain), http.StatusOK, rbac)
-	wantBody(t, post(server.Evaluation(), dressed), http.StatusOK, rbac)
-	wantBody(t, post(server.Evaluations(), `{"context":{"admin":true},"evaluations":[`+dressed+`]}`), http.StatusOK, `{"evaluations":[`+rbac+`]}`)
+		"context": {"admin": true, "reason": "permission", "decision": true}}`
+	wantBody(t, post(server.Evaluation(), plain), http.StatusOK, notPermitted)
+	wantBody(t, post(server.Evaluation(), dressed), http.StatusOK, notPermitted)
+	wantBody(t, post(server.Evaluations(), `{"context":{"admin":true},"evaluations":[`+dressed+`]}`), http.StatusOK, `{"evaluations":[`+notPermitted+`]}`)
 }
 
 func TestATrustedCallerMayAskAboutAnyone(t *testing.T) {
 	server := authzen.NewServer(newApp().checker(), authzen.Trusted())
 	other := strings.Replace(invite, "u_42", "u_7", 1)
-	wantBody(t, post(server.Evaluations(), `{"evaluations":[`+invite+`,`+other+`]}`), http.StatusOK, `{"evaluations":[`+yes+`,`+rbac+`]}`)
+	wantBody(t, post(server.Evaluations(), `{"evaluations":[`+invite+`,`+other+`]}`), http.StatusOK, `{"evaluations":[`+yes+`,`+notPermitted+`]}`)
 }
 
 func TestWhatIsNotARequestIsRejected(t *testing.T) {
@@ -711,5 +711,5 @@ func ExampleNewServer() {
 	mux.ServeHTTP(w, r)
 	fmt.Println(w.Code, w.Body)
 	// Output:
-	// 200 {"decision":false,"context":{"reason":"rbac"}}
+	// 200 {"decision":false,"context":{"reason":"permission"}}
 }

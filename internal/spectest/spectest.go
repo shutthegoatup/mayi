@@ -21,7 +21,9 @@ type DecideCase struct {
 	} `json:"asked"`
 	Known struct {
 		Permitted *bool `json:"permitted"`
-		Standing  *struct {
+		// Kept as written: null, which is no limit, is not the same as nothing.
+		Scopes   json.RawMessage `json:"scopes"`
+		Standing *struct {
 			Stage  string       `json:"stage"`
 			Blocks []mayi.Block `json:"blocks"`
 		} `json:"standing"`
@@ -104,6 +106,22 @@ func (c DecideCase) Inputs(cat *mayi.Catalogue) mayi.Inputs {
 			in.Permission = mayi.Permitted
 		}
 	}
+	if raw := c.Known.Scopes; raw != nil {
+		var names []string
+		if err := json.Unmarshal(raw, &names); err != nil {
+			panic(err)
+		}
+		var scopes []mayi.Scope
+		for _, name := range names {
+			if s, ok := cat.ScopeNamed(name); ok {
+				scopes = append(scopes, s)
+			}
+		}
+		in.Scopes = mayi.Scopes(scopes...)
+		if names == nil {
+			in.Scopes = mayi.Unscoped()
+		}
+	}
 	if s := c.Known.Standing; s != nil {
 		in.Standing = mayi.Standing{Stage: s.Stage, Blocks: s.Blocks}
 	}
@@ -147,6 +165,7 @@ func (c DecideCase) Sources(cat *mayi.Catalogue) mayi.Sources {
 			}
 			return answers, nil
 		},
+		Scopes:   func(context.Context, mayi.Subject) (mayi.ScopeSet, error) { return in.Scopes, nil },
 		Standing: func(context.Context, mayi.Tenant) (mayi.Standing, error) { return in.Standing, nil },
 		Features: func(context.Context, mayi.Tenant) (mayi.FeatureSet, error) { return in.Features, nil },
 		Usage: func(context.Context, mayi.Tenant, []mayi.Limit) (map[mayi.Limit]mayi.Usage, error) {

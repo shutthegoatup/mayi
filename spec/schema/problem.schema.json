@@ -16,8 +16,18 @@
     {
       "type": "object",
       "properties": {
-        "type": {"const": "https://shutthegoatup.com/mayi/problems/rbac"},
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/permission"},
         "title": {"const": "Not permitted"}
+      },
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
+    },
+    {
+      "type": "object",
+      "required": ["scope"],
+      "properties": {
+        "type": {"const": "https://shutthegoatup.com/mayi/problems/scope"},
+        "title": {"const": "Not in the token's scope"},
+        "scope": {"$ref": "decision.schema.json#/$defs/scope"}
       },
       "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
     },
@@ -29,7 +39,7 @@
         "title": {"const": "Billing standing does not allow this"},
         "standing": {"$ref": "decision.schema.json#/$defs/standing"}
       },
-      "not": {"anyOf": [{"required": ["entitlement"]}, {"required": ["quota"]}]}
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["entitlement"]}, {"required": ["quota"]}]}
     },
     {
       "type": "object",
@@ -39,7 +49,7 @@
         "title": {"const": "Not included in the plan"},
         "entitlement": {"$ref": "decision.schema.json#/$defs/entitlement"}
       },
-      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["quota"]}]}
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["quota"]}]}
     },
     {
       "type": "object",
@@ -49,7 +59,7 @@
         "title": {"const": "Limit reached"},
         "quota": {"$ref": "decision.schema.json#/$defs/quota"}
       },
-      "not": {"anyOf": [{"required": ["standing"]}, {"required": ["entitlement"]}]}
+      "not": {"anyOf": [{"required": ["scope"]}, {"required": ["standing"]}, {"required": ["entitlement"]}]}
     }
   ]
 }

@@ -64,7 +64,7 @@ switch (d.reason) {
   case "entitlement": return <UpsellCard feature={d.entitlement.feature} />;
   case "quota":       return <LimitReached {...d.quota} />;
   case "standing":    return <BillingNotice stage={d.standing.stage} />;
-  default:            return null;   // rbac, or a reason this build does not know
+  default:            return null;   // permission, or a reason this build does not know
 }
 ```
 

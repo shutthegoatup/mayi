@@ -1,5 +1,10 @@
-/** Why a check was refused: the first of the four that fails, in this order. */
-export type Reason = "rbac" | "standing" | "entitlement" | "quota";
+/** Why a check was refused: the first of the five that fails, in this order. */
+export type Reason = "permission" | "scope" | "standing" | "entitlement" | "quota";
+
+/** The scope the caller's token does not hold. */
+export interface Scope {
+  readonly required: string;
+}
 
 /** The billing stage that refused the check, as the app's own policy names it. */
 export interface Standing {
@@ -27,7 +32,8 @@ export interface Allowed {
  * only that the answer is no, so there is nothing to pay for, buy or free up.
  */
 export type Refused =
-  | { readonly allowed: false; readonly reason: "rbac" }
+  | { readonly allowed: false; readonly reason: "permission" }
+  | { readonly allowed: false; readonly reason: "scope"; readonly scope: Scope }
   | { readonly allowed: false; readonly reason: "standing"; readonly standing: Standing }
   | { readonly allowed: false; readonly reason: "entitlement"; readonly entitlement: Entitlement }
   | { readonly allowed: false; readonly reason: "quota"; readonly quota: Quota }
@@ -51,6 +57,11 @@ function isName(value: unknown): value is string {
   return typeof value === "string" && value !== "";
 }
 
+// A scope-token of RFC 6749: "a b" would be two scopes to whoever asks for it.
+function isScope(value: unknown): value is string {
+  return typeof value === "string" && /^[\x21\x23-\x5B\x5D-\x7E]+$/.test(value);
+}
+
 function count(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return undefined;
   // JSON can carry -0, which is the count 0.
@@ -59,8 +70,14 @@ function count(value: unknown): number | undefined {
 
 function refusal(reason: unknown, holder: object): Refused {
   switch (reason) {
-    case "rbac":
+    case "permission":
       return { allowed: false, reason };
+    case "scope": {
+      const facts = member(holder, "scope");
+      const required = isObject(facts) ? member(facts, "required") : undefined;
+      if (isScope(required)) return { allowed: false, reason, scope: { required } };
+      break;
+    }
     case "standing": {
       const facts = member(holder, "standing");
       const stage = isObject(facts) ? member(facts, "stage") : undefined;
@@ -90,7 +107,7 @@ function refusal(reason: unknown, holder: object): Refused {
 
 /**
  * Reads an AuthZEN decision. It is allowed only if `decision` is `true`, has no answer if
- * it is malformed or carries an error, and is otherwise refused: for one of the four
+ * it is malformed or carries an error, and is otherwise refused: for one of the five
  * reasons if its facts are well formed, and plainly if not.
  */
 export function readDecision(value: unknown): Decision | undefined {

@@ -6,12 +6,14 @@ import (
 	"fmt"
 )
 
-// Reason is why a check was refused: the first of the four that fails, in this order.
+// Reason is why a check was refused: the first of the five that fails, in this order.
 type Reason string
 
 const (
-	// ReasonRBAC: the person may not do this to the resource.
-	ReasonRBAC Reason = "rbac"
+	// ReasonPermission: the person may not do this to the resource.
+	ReasonPermission Reason = "permission"
+	// ReasonScope: the caller's token does not hold the scope the action needs.
+	ReasonScope Reason = "scope"
 	// ReasonStanding: the tenant's billing standing blocks the action.
 	ReasonStanding Reason = "standing"
 	// ReasonEntitlement: the tenant's plan does not include a feature the action needs.
@@ -122,9 +124,36 @@ func (s FeatureSet) Has(f Feature) bool {
 	return ok
 }
 
+// ScopeSet is the scopes the caller's token holds. Its zero value is not known, which is
+// neither a token that holds none, [Scopes] of nothing, nor a caller no token limits.
+type ScopeSet struct {
+	known, unlimited bool
+	has              map[Scope]struct{}
+}
+
+// Scopes is a token that holds these scopes and no others.
+func Scopes(scopes ...Scope) ScopeSet {
+	set := ScopeSet{known: true, has: make(map[Scope]struct{}, len(scopes))}
+	for _, s := range scopes {
+		set.has[s] = struct{}{}
+	}
+	return set
+}
+
+// Unscoped is a caller whose access no token limits, such as a person signed in to the app
+// itself.
+func Unscoped() ScopeSet { return ScopeSet{known: true, unlimited: true} }
+
+// Has reports whether the caller is known to hold s, or to be limited by no token.
+func (s ScopeSet) Has(scope Scope) bool {
+	_, ok := s.has[scope]
+	return ok || s.unlimited
+}
+
 // Inputs are what is known when a check is decided. A zero field is not known.
 type Inputs struct {
 	Permission Permission
+	Scopes     ScopeSet
 	Standing   Standing
 	Features   FeatureSet
 	Usage      map[Limit]Usage
@@ -146,6 +175,7 @@ type input string
 
 const (
 	inputPermission input = "permission"
+	inputScopes     input = "scopes"
 	inputStanding   input = "standing"
 	inputFeatures   input = "features"
 	inputUsage      input = "usage"
@@ -201,6 +231,14 @@ func (d Decision) Refused() bool { return d.state == refused }
 // Reason is why the check was refused, and empty unless it was.
 func (d Decision) Reason() Reason { return d.reason }
 
+// Scope is the scope the caller's token lacks, when the reason is [ReasonScope].
+func (d Decision) Scope() string {
+	if d.reason != ReasonScope {
+		return ""
+	}
+	return d.name
+}
+
 // Stage is the billing stage that refused the check, when the reason is [ReasonStanding].
 func (d Decision) Stage() string {
 	if d.reason != ReasonStanding {
@@ -240,6 +278,9 @@ func (d Decision) MarshalJSON() ([]byte, error) {
 	case allowed:
 		return []byte(`{"decision":true}`), nil
 	case refused:
+		type scope struct {
+			Required string `json:"required"`
+		}
 		type standing struct {
 			Stage string `json:"stage"`
 		}
@@ -248,12 +289,15 @@ func (d Decision) MarshalJSON() ([]byte, error) {
 		}
 		type context struct {
 			Reason      Reason       `json:"reason"`
+			Scope       *scope       `json:"scope,omitempty"`
 			Standing    *standing    `json:"standing,omitempty"`
 			Entitlement *entitlement `json:"entitlement,omitempty"`
 			Quota       *Quota       `json:"quota,omitempty"`
 		}
 		c := context{Reason: d.reason}
 		switch d.reason {
+		case ReasonScope:
+			c.Scope = &scope{d.name}
 		case ReasonStanding:
 			c.Standing = &standing{d.name}
 		case ReasonEntitlement:
@@ -277,6 +321,8 @@ func (d Decision) String() string {
 		return "no answer"
 	}
 	switch d.reason {
+	case ReasonScope:
+		return fmt.Sprintf("refused: scope (%s)", d.name)
 	case ReasonStanding:
 		return fmt.Sprintf("refused: standing (%s)", d.name)
 	case ReasonEntitlement:
@@ -304,9 +350,17 @@ func Decide(a Action, r Resource, in Inputs) (Decision, error) {
 	switch in.Permission {
 	case Permitted:
 	case NotPermitted:
-		return Decision{state: refused, reason: ReasonRBAC}, nil
+		return Decision{state: refused, reason: ReasonPermission}, nil
 	default:
 		return missing(inputPermission)
+	}
+	if s, ok := a.Scope(); ok {
+		if !in.Scopes.known {
+			return missing(inputScopes)
+		}
+		if !in.Scopes.Has(s) {
+			return Decision{state: refused, reason: ReasonScope, name: s.name}, nil
+		}
 	}
 	if a.access != Exempt {
 		if !named(in.Standing.Stage) {

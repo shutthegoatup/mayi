@@ -185,7 +185,7 @@ describe("no answer", () => {
     assert.match(error.message, /plan\.change/);
   });
 
-  const refusal = { type: "https://shutthegoatup.com/mayi/problems/rbac", title: "Not permitted", status: 403 };
+  const refusal = { type: "https://shutthegoatup.com/mayi/problems/permission", title: "Not permitted", status: 403 };
   const failures: Record<string, Fetch> = {
     "a 400": async () => ({ status: 400, json: async () => ({ evaluations: [yes] }) }),
     "a 401": async () => ({ status: 401, json: async () => ({ evaluations: [yes] }) }),
