@@ -11,21 +11,18 @@ const { MayI, MayIProvider, useMayI, queries } = createMayI(client, "studio");
 const studio = { type: "studio", id: "st_9" } as const;
 const project = { type: "project", id: "p_7" } as const;
 
-function Upsell({ decision }: { decision: RefusedFor<"entitlement"> }): ReactNode {
-  return decision.entitlement.feature;
-}
-
-const refused = { rbac: null, standing: null, entitlement: Upsell, quota: null };
+const refusal = (d: RefusedFor<"entitlement">): ReactNode => d.entitlement.feature;
 
 declare const loading: typeof project | undefined;
 
 export const page: ReactNode = (
-  <MayIProvider resource={studio} refused={refused} noAnswer="show">
+  <MayIProvider resource={studio}>
     <MayI do="members.invite">invite</MayI>
     <MayI do="plan.change" on={{ type: "studio", id: "st_8" }} rbac="ask an owner" />
     <MayI do="project.update" on={project} />
     <MayI do="project.update" on={loading} />
     <MayI do="members.invite" quota={(d) => `${d.quota.used} of ${d.quota.hardLimit}`} standing={null} />
+    <MayI do="custom_domain.set" entitlement={refusal} />
   </MayIProvider>
 );
 
@@ -40,14 +37,15 @@ export const wrongFacts: ReactNode = <MayI do="members.invite" rbac={(d) => d.qu
 // @ts-expect-error there are four reasons, and no fifth to show something for
 export const fifth: ReactNode = <MayI do="members.invite" region="elsewhere" />;
 
-// @ts-expect-error every reason is answered: one left out is a refusal nobody decided how to show
-export const missing: ReactNode = <MayIProvider resource={studio} refused={{ rbac: null, standing: null, quota: null }} />;
+// @ts-expect-error what one reason shows is not given another's refusal
+export const crossed: ReactNode = <MayI do="members.invite" quota={refusal} />;
+
 // @ts-expect-error the provider's resource is a studio
-export const wrongProvider: ReactNode = <MayIProvider resource={project} refused={refused} />;
+export const wrongProvider: ReactNode = <MayIProvider resource={project} />;
+
+export const showing: unknown = createMayI(client, "studio", { noAnswer: "show" });
 // @ts-expect-error what has no answer is shown or hidden, nothing else
-export const neither: ReactNode = <MayIProvider resource={studio} refused={refused} noAnswer="disable" />;
-// @ts-expect-error a component for one reason is not given another's refusal
-export const crossed: ReactNode = <MayIProvider resource={studio} refused={{ ...refused, quota: Upsell }} />;
+export const neither: unknown = createMayI(client, "studio", { noAnswer: "disable" });
 
 export function hooks(name: string): (Decision | undefined)[] {
   return [

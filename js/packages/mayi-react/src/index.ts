@@ -9,15 +9,10 @@ import {
   type Subject,
 } from "@shutthegoatup/mayi";
 import { useQuery } from "@tanstack/react-query";
-import { type ComponentType, createContext, createElement, type ReactNode, useContext } from "react";
+import { createContext, createElement, type ReactNode, useContext } from "react";
 
 /** A refusal for one reason, with that reason's facts. */
 export type RefusedFor<R extends Reason> = Extract<Refused, { readonly reason: R }>;
-
-/** What a page shows for each reason: a component given the refusal, or `null` for nothing. */
-export type RefusedWith = {
-  readonly [R in Reason]: ComponentType<{ readonly decision: RefusedFor<R> }> | null;
-};
 
 /** What one check shows for a reason: something to render, or a function of the refusal. */
 export type Shown<R extends Reason> = ReactNode | ((decision: RefusedFor<R>) => ReactNode);
@@ -25,11 +20,12 @@ export type Shown<R extends Reason> = ReactNode | ((decision: RefusedFor<R>) => 
 export interface MayIProviderProps<Default extends string> {
   /** What a check is about when it names no resource. */
   readonly resource: Resource<Default>;
-  /** What to show for a refusal, by its reason. A refusal with no reason shows nothing. */
-  readonly refused: RefusedWith;
-  /** Whether what has no answer is shown or hidden. Default: hidden. */
-  readonly noAnswer?: "show" | "hide";
   readonly children?: ReactNode;
+}
+
+export interface Options {
+  /** Whether `<MayI>` shows or hides its children while there is no answer. Default: hides. */
+  readonly noAnswer?: "show" | "hide";
 }
 
 export type MayIProps<C extends Catalogue, Default extends string, A extends keyof C & string> = {
@@ -57,7 +53,7 @@ export interface Bindings<C extends Catalogue, Default extends string> {
   MayIProvider(props: MayIProviderProps<Default>): ReactNode;
   /**
    * Shows its children if the signed-in person may do the action. A refusal shows what the
-   * check or the provider gives for its reason, and never the children.
+   * check gives for its reason, or nothing, and never the children.
    */
   MayI<A extends keyof C & string>(props: MayIProps<C, Default, A>): ReactNode;
   /**
@@ -78,19 +74,8 @@ export interface Bindings<C extends Catalogue, Default extends string> {
 /** No answer, because the check was asked for someone who is no longer signed in. */
 class PersonChanged extends NoAnswer {}
 
-interface Provided {
-  readonly resource: Resource;
-  readonly refused: RefusedWith;
-  readonly noAnswer: "show" | "hide";
-}
-
-function shown<R extends Reason>(
-  given: Shown<R> | undefined,
-  Component: RefusedWith[R],
-  decision: RefusedFor<R>,
-): ReactNode {
-  if (given !== undefined) return typeof given === "function" ? given(decision) : given;
-  return Component ? createElement(Component, { decision }) : null;
+function shown<R extends Reason>(given: Shown<R> | undefined, decision: RefusedFor<R>): ReactNode {
+  return typeof given === "function" ? given(decision) : given;
 }
 
 /**
@@ -101,8 +86,9 @@ function shown<R extends Reason>(
 export function createMayI<const C extends Catalogue, const Default extends C[keyof C] & string>(
   client: Client<C>,
   defaultType: Default,
+  { noAnswer = "hide" }: Options = {},
 ): Bindings<C, Default> {
-  const Context = createContext<Provided | undefined>(undefined);
+  const Context = createContext<{ readonly resource: Resource } | undefined>(undefined);
 
   // The signatures above hold the catalogue's types. In here a check is any name on any
   // resource, and the client rejects what its catalogue does not hold.
@@ -153,8 +139,7 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
     }
     // A new value each time, so that every check below renders again with the provider
     // and reads who is signed in afresh, however the page between them is memoized.
-    const value = { resource: props.resource, refused: props.refused, noAnswer: props.noAnswer ?? "hide" };
-    return createElement(Context, { value }, props.children);
+    return createElement(Context, { value: { resource: props.resource } }, props.children);
   }
 
   function MayI(
@@ -162,20 +147,18 @@ export function createMayI<const C extends Catalogue, const Default extends C[ke
       readonly [R in Reason]?: Shown<R>;
     },
   ): ReactNode {
-    const provided = useContext(Context);
-    if (!provided) throw new Error("mayi: <MayI> needs a <MayIProvider> above it");
-    const decision = useCheck(props.do, "on" in props ? props.on : provided.resource);
-    if (!decision) return provided.noAnswer === "show" ? props.children : null;
+    const decision = useMayI(props.do, ...("on" in props ? ([props.on] as const) : ([] as const)));
+    if (!decision) return noAnswer === "show" ? props.children : null;
     if (decision.allowed) return props.children;
     switch (decision.reason) {
       case "rbac":
-        return shown(props.rbac, provided.refused.rbac, decision);
+        return shown(props.rbac, decision);
       case "standing":
-        return shown(props.standing, provided.refused.standing, decision);
+        return shown(props.standing, decision);
       case "entitlement":
-        return shown(props.entitlement, provided.refused.entitlement, decision);
+        return shown(props.entitlement, decision);
       case "quota":
-        return shown(props.quota, provided.refused.quota, decision);
+        return shown(props.quota, decision);
       default:
         return null;
     }

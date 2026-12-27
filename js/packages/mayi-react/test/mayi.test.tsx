@@ -5,7 +5,7 @@ import { Component, memo, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { catalogue } from "../../mayi/test/catalogue.gen.ts";
-import { createMayI, type RefusedFor, type RefusedWith } from "../src/index.ts";
+import { createMayI, type Options, type RefusedFor } from "../src/index.ts";
 
 interface Check {
   action: { name: string };
@@ -43,19 +43,16 @@ const oneOfEach: Record<string, unknown> = {
 };
 const byAction = (check: Check) => oneOfEach[check.action.name] ?? yes;
 
-const Ask = () => <p>ask an owner</p>;
-const Pay = ({ decision }: { decision: RefusedFor<"standing"> }) => <p>pay: {decision.standing.stage}</p>;
-const Upsell = ({ decision }: { decision: RefusedFor<"entitlement"> }) => (
-  <p>buy {decision.entitlement.feature}</p>
-);
-const SeatsFull = ({ decision: { quota } }: { decision: RefusedFor<"quota"> }) => (
-  <p>
-    {quota.used} of {quota.hardLimit} {quota.name}
-  </p>
-);
-
-const nothing: RefusedWith = { rbac: null, standing: null, entitlement: null, quota: null };
-const everything: RefusedWith = { rbac: Ask, standing: Pay, entitlement: Upsell, quota: SeatsFull };
+const everything = {
+  rbac: <p>ask an owner</p>,
+  standing: ({ standing }: RefusedFor<"standing">) => <p>pay: {standing.stage}</p>,
+  entitlement: ({ entitlement }: RefusedFor<"entitlement">) => <p>buy {entitlement.feature}</p>,
+  quota: ({ quota }: RefusedFor<"quota">) => (
+    <p>
+      {quota.used} of {quota.hardLimit} {quota.name}
+    </p>
+  ),
+};
 
 class Boundary extends Component<{ children: ReactNode }, { caught: unknown }> {
   state: { caught: unknown } = { caught: undefined };
@@ -80,9 +77,11 @@ class Boundary extends Component<{ children: ReactNode }, { caught: unknown }> {
 function page({
   answer = () => yes,
   who = () => u42,
+  options,
 }: {
   answer?: (check: Check) => unknown;
   who?: () => Subject | undefined;
+  options?: Options | undefined;
 } = {}) {
   const sent: Sent[] = [];
   const fetch: Fetch = async (_url, init) => {
@@ -105,7 +104,7 @@ function page({
     });
   }
 
-  return { ...createMayI(client, "studio"), sent, queryClient, show };
+  return { ...createMayI(client, "studio", options), sent, queryClient, show };
 }
 
 // Runs the page on until every check has its answer, or has gone without one.
@@ -137,7 +136,7 @@ describe("one request", () => {
     });
     const ids = Array.from({ length: 25 }, (_, i) => String(i + 1));
     show(
-      <MayIProvider resource={studio} refused={nothing}>
+      <MayIProvider resource={studio}>
         {ids.map((id) => (
           <MayI key={id} do="project.update" on={project(id)}>
             <p>{id}</p>
@@ -158,23 +157,23 @@ describe("one request", () => {
 });
 
 describe("what a refusal shows", () => {
-  test("what the provider gives for its reason, with its facts, and never the children", async () => {
+  test("what the check gives for its reason, with its facts, and never the children", async () => {
     const { MayIProvider, MayI, show } = page({ answer: byAction });
     show(
-      <MayIProvider resource={studio} refused={everything}>
-        <MayI do="plan.change">
+      <MayIProvider resource={studio}>
+        <MayI do="plan.change" {...everything}>
           <p>change plan</p>
         </MayI>
-        <MayI do="export.create">
+        <MayI do="export.create" {...everything}>
           <p>export</p>
         </MayI>
-        <MayI do="custom_domain.set">
+        <MayI do="custom_domain.set" {...everything}>
           <p>set domain</p>
         </MayI>
-        <MayI do="members.invite">
+        <MayI do="members.invite" {...everything}>
           <p>invite</p>
         </MayI>
-        <MayI do="support.call">
+        <MayI do="support.call" {...everything}>
           <p>call</p>
         </MayI>
       </MayIProvider>,
@@ -184,32 +183,12 @@ describe("what a refusal shows", () => {
     expect(shown()).toEqual(["ask an owner", "pay: read_only", "buy custom_domain", "5 of 5 seats", "call"]);
   });
 
-  test("nothing, for a reason the provider gives nothing for", async () => {
+  test("nothing, for a reason the check gives nothing for", async () => {
     const { MayIProvider, MayI, show } = page({ answer: byAction });
     show(
-      <MayIProvider resource={studio} refused={{ ...everything, quota: null }}>
+      <MayIProvider resource={studio}>
         <MayI do="members.invite">
           <p>invite</p>
-        </MayI>
-        <MayI do="custom_domain.set">
-          <p>set domain</p>
-        </MayI>
-      </MayIProvider>,
-    );
-    await answered();
-
-    expect(shown()).toEqual(["buy custom_domain"]);
-  });
-
-  test("what the check itself gives for that reason, in place of the provider's", async () => {
-    const { MayIProvider, MayI, show } = page({ answer: byAction });
-    show(
-      <MayIProvider resource={studio} refused={everything}>
-        <MayI do="members.invite" quota={(d) => <p>{d.quota.hardLimit} is the most</p>}>
-          <p>invite</p>
-        </MayI>
-        <MayI do="plan.change" rbac={<p>owners change the plan</p>}>
-          <p>change plan</p>
         </MayI>
         <MayI do="custom_domain.set" entitlement={null}>
           <p>set domain</p>
@@ -221,7 +200,7 @@ describe("what a refusal shows", () => {
     );
     await answered();
 
-    expect(shown()).toEqual(["5 is the most", "owners change the plan", "pay: read_only"]);
+    expect(shown()).toEqual([]);
   });
 
   test.each([
@@ -231,8 +210,8 @@ describe("what a refusal shows", () => {
   ])("nothing, for a refusal with %s", async (_, plain) => {
     const { MayIProvider, MayI, sent, show } = page({ answer: () => plain });
     show(
-      <MayIProvider resource={studio} refused={everything}>
-        <MayI do="members.invite" rbac={<p>ask</p>} quota={<p>full</p>}>
+      <MayIProvider resource={studio}>
+        <MayI do="members.invite" {...everything}>
           <p>invite</p>
         </MayI>
       </MayIProvider>,
@@ -244,77 +223,80 @@ describe("what a refusal shows", () => {
   });
 });
 
-describe("no answer", () => {
-  function both(
-    { MayIProvider, MayI }: ReturnType<typeof page>,
-    refused: RefusedWith = everything,
-  ): ReactNode {
-    return (
-      <>
-        <MayIProvider resource={studio} refused={refused}>
-          <MayI do="members.invite">
-            <p>where it hides</p>
-          </MayI>
-        </MayIProvider>
-        <MayIProvider resource={studio} refused={refused} noAnswer="show">
-          <MayI do="members.invite">
-            <p>where it shows</p>
-          </MayI>
-        </MayIProvider>
-      </>
-    );
-  }
+test("needs no provider when the check names its resource", async () => {
+  const { MayI, sent, show } = page({ answer: byAction });
+  show(
+    <MayI do="members.invite" on={studio} {...everything}>
+      <p>invite</p>
+    </MayI>,
+  );
+  await answered();
 
-  test("is hidden until the answer comes, or shown where the provider says so", async () => {
-    const a = page();
-    a.show(both(a));
-    expect(shown()).toEqual(["where it shows"]);
+  expect(shown()).toEqual(["5 of 5 seats"]);
+  expect(sent[0]?.evaluations).toEqual([{ action: { name: "members.invite" }, resource: studio }]);
+});
+
+describe("no answer", () => {
+  const invite = ({ MayI }: ReturnType<typeof page>) => (
+    <MayI do="members.invite" on={studio} {...everything}>
+      <p>invite</p>
+    </MayI>
+  );
+
+  test.each([
+    { noAnswer: undefined, meanwhile: [] },
+    { noAnswer: "hide", meanwhile: [] },
+    { noAnswer: "show", meanwhile: ["invite"] },
+  ] as const)("shows $meanwhile until the answer comes, with noAnswer $noAnswer", async ({ noAnswer, meanwhile }) => {
+    const a = page({ options: noAnswer && { noAnswer } });
+    a.show(invite(a));
+    expect(shown()).toEqual(meanwhile);
 
     await answered();
-    expect(shown()).toEqual(["where it hides", "where it shows"]);
+    expect(shown()).toEqual(["invite"]);
   });
 
   test("from a server that cannot say is neither a yes nor a refusal, and is asked for three times more", async () => {
-    const a = page({ answer: () => cannotSay });
-    a.show(both(a));
+    const a = page({ answer: () => cannotSay, options: { noAnswer: "show" } });
+    a.show(invite(a));
     await answered();
 
     expect(a.sent).toHaveLength(4);
-    expect(shown()).toEqual(["where it shows"]);
+    expect(shown()).toEqual(["invite"]);
   });
 
   test("is all there is while nobody is signed in, and nothing is asked", async () => {
-    const a = page({ who: () => undefined });
-    a.show(both(a));
+    const a = page({ who: () => undefined, options: { noAnswer: "show" } });
+    a.show(invite(a));
     await answered();
 
     expect(a.sent).toHaveLength(0);
     const { queryKey } = a.queries.check("members.invite", studio);
     expect(a.queryClient.getQueryState(queryKey)?.fetchFailureCount).toBe(0);
-    expect(shown()).toEqual(["where it shows"]);
+    expect(shown()).toEqual(["invite"]);
   });
 
   test("does not take away an answer the page already has", async () => {
     let down = false;
     const a = page({ answer: () => (down ? cannotSay : seatsFull) });
-    a.show(both(a));
+    a.show(invite(a));
     await answered();
-    expect(shown()).toEqual(["5 of 5 seats", "5 of 5 seats"]);
+    expect(shown()).toEqual(["5 of 5 seats"]);
 
     down = true;
     void a.queryClient.invalidateQueries({ queryKey: a.queries.all });
     await answered();
 
     expect(a.sent).toHaveLength(5);
-    expect(shown()).toEqual(["5 of 5 seats", "5 of 5 seats"]);
+    expect(shown()).toEqual(["5 of 5 seats"]);
   });
 });
 
 describe("a check the page wrote wrongly", () => {
   test("is thrown at once, not asked and not asked again", async () => {
-    const { MayIProvider, MayI, queries, queryClient, sent, show } = page();
+    const { MayIProvider, MayI, queries, queryClient, sent, show } = page({ options: { noAnswer: "show" } });
     show(
-      <MayIProvider resource={studio} refused={nothing} noAnswer="show">
+      <MayIProvider resource={studio}>
         <MayI do="project.update" on={project("")}>
           <p>edit</p>
         </MayI>
@@ -328,7 +310,7 @@ describe("a check the page wrote wrongly", () => {
     expect(queryClient.getQueryState(queryKey)?.fetchFailureCount).toBe(1);
   });
 
-  test("is thrown when it has no provider, or names no resource and has none to fall back on", () => {
+  test("is thrown when it names no resource and has no provider to fall back on", () => {
     const { MayI, useMayI, show } = page();
     function Bare(): ReactNode {
       return useMayI("plan.change")?.allowed ? <p>change plan</p> : null;
@@ -337,7 +319,7 @@ describe("a check the page wrote wrongly", () => {
     show(<Bare />);
 
     expect(shown()).toEqual([
-      "caught Error: mayi: <MayI> needs a <MayIProvider> above it",
+      "caught Error: mayi: plan.change names no resource and has no <MayIProvider> above it",
       "caught Error: mayi: plan.change names no resource and has no <MayIProvider> above it",
     ]);
   });
@@ -345,7 +327,7 @@ describe("a check the page wrote wrongly", () => {
   test("is thrown when the provider's resource is not of the type checks fall back on", () => {
     const { MayIProvider, show } = page();
     // @ts-expect-error the provider's resource is a studio
-    show(<MayIProvider resource={project("p_7")} refused={nothing} />);
+    show(<MayIProvider resource={project("p_7")} />);
 
     expect(shown()).toEqual(["caught TypeError: mayi: the provider's resource is a studio, not a project"]);
   });
@@ -358,11 +340,11 @@ describe("keeping answers current", () => {
       answer: (check) => (check.action.name === "members.invite" && seats === 5 ? seatsFull : yes),
     });
     show(
-      <MayIProvider resource={studio} refused={everything}>
-        <MayI do="members.invite">
+      <MayIProvider resource={studio}>
+        <MayI do="members.invite" {...everything}>
           <p>invite</p>
         </MayI>
-        <MayI do="plan.change">
+        <MayI do="plan.change" {...everything}>
           <p>change plan</p>
         </MayI>
       </MayIProvider>,
@@ -398,14 +380,14 @@ describe("when the signed-in person changes", () => {
   function memoized({ MayIProvider, MayI }: ReturnType<typeof page>) {
     const Invite = memo(function Invite(): ReactNode {
       return (
-        <MayI do="members.invite">
+        <MayI do="members.invite" {...everything}>
           <p>invite</p>
         </MayI>
       );
     });
     return function Page(): ReactNode {
       return (
-        <MayIProvider resource={studio} refused={everything}>
+        <MayIProvider resource={studio}>
           <Invite />
         </MayIProvider>
       );
@@ -536,8 +518,8 @@ describe("where the app has every query show the last one's data until its own c
     const a = page({ who: () => who });
     a.queryClient.setDefaultOptions({ queries: { gcTime: Infinity, placeholderData: keepPreviousData } });
     const ui = (resource: { type: "studio"; id: string }) => (
-      <a.MayIProvider resource={resource} refused={everything}>
-        <a.MayI do="members.invite">
+      <a.MayIProvider resource={resource}>
+        <a.MayI do="members.invite" {...everything}>
           <p>invite</p>
         </a.MayI>
       </a.MayIProvider>
@@ -559,8 +541,8 @@ test("a resource that is not known yet has no answer, and not the provider's", a
     return <p>{useMayI("plan.change", loading) === undefined ? "no answer" : "an answer"}</p>;
   }
   show(
-    <MayIProvider resource={studio} refused={everything}>
-      <MayI do="members.invite" on={loading}>
+    <MayIProvider resource={studio}>
+      <MayI do="members.invite" on={loading} {...everything}>
         <p>invite</p>
       </MayI>
       <ByHand />
@@ -586,7 +568,7 @@ describe("useMayI", () => {
       }
     }
     show(
-      <MayIProvider resource={studio} refused={nothing}>
+      <MayIProvider resource={studio}>
         <Domain />
       </MayIProvider>,
     );
@@ -620,7 +602,7 @@ describe("outside React", () => {
     expect(await asked).toEqual({ allowed: true });
 
     show(
-      <MayIProvider resource={studio} refused={nothing}>
+      <MayIProvider resource={studio}>
         <MayI do="plan.change">
           <p>change plan</p>
         </MayI>
