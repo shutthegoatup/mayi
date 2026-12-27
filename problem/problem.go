@@ -73,6 +73,17 @@ func (p Problem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(body)
 }
 
+// Challenge is the WWW-Authenticate that tells an OAuth client which scope to ask for (RFC
+// 6750, section 3.1), and empty unless the reason is [mayi.ReasonScope]. [Problem.ServeHTTP]
+// sends it; this is for an app that writes its responses itself.
+func Challenge(d mayi.Decision) string {
+	if d.Scope() == "" {
+		return ""
+	}
+	// A declared scope has no character that a quoted string escapes.
+	return `Bearer error="insufficient_scope", scope="` + d.Scope() + `"`
+}
+
 // ServeHTTP writes the problem with status 403, and a refusal for a scope with the challenge
 // that tells an OAuth client which to ask for, unless w has a WWW-Authenticate already. A decision that is not a refusal gets a
 // plain 500 instead: no answer must not read as "no", and an allowed request has no
@@ -84,9 +95,8 @@ func (p Problem) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		status = http.StatusInternalServerError
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500}`)
 	}
-	if scope := p.Decision.Scope(); scope != "" && w.Header().Get("WWW-Authenticate") == "" {
-		// A declared scope has no character that a quoted string escapes.
-		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+scope+`"`)
+	if challenge := Challenge(p.Decision); challenge != "" && w.Header().Get("WWW-Authenticate") == "" {
+		w.Header().Set("WWW-Authenticate", challenge)
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)

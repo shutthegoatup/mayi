@@ -110,6 +110,9 @@ func TestAScopeRefusalChallengesAnOAuthClient(t *testing.T) {
 		if got := rec.Header().Get("WWW-Authenticate"); got != want || rec.Code != http.StatusForbidden {
 			t.Errorf("%v: status %d, challenge %q, want %q", d, rec.Code, got, want)
 		}
+		if got := problem.Challenge(d); got != want {
+			t.Errorf("%v: Challenge gives %q, want %q", d, got, want)
+		}
 	}
 }
 
